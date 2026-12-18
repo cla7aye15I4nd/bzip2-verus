@@ -65,17 +65,16 @@ can be discarded. Checking a release establishes its validity when called.
 
 ## Trust and reproduction
 
-[verify.sh](../verus/verify.sh) checks `common` and `bzip2` with
+[`cargo lab verify`](../tools/lab/build.rs) checks `common` and `bzip2` with
 `--no-cheating`. The trusted crates `libc_spec`, `libc_io` and `bzlib_sys`
 supply FFI contracts. Their external bodies, OS startup code and C entry
 wrappers outside `verus!` require separate review. The stat accessors assume
 the Linux x86-64 ABI. The wrappers initialize the full 256-byte backing
 buffer before calling `stat` or `lstat`.
 
-After running `bash verus/verify.sh`, use the same `VERUS` executable for
-`bash tests/permissions/run.sh`. It verifies a valid client and checks seven
-deliberately invalid clients for the expected diagnostics without executing
-them. On Linux, `bash tests/permissions/runtime.sh` uses Python 3, GCC and
-LeakSanitizer to check 1,000 concatenated streams and injects a failed
-`fdopen` into both CLIs. These tests exercise specific paths. The
-[differential suites](../tests) compare selected results against C.
+`cargo lab permissions` verifies a valid client and checks seven deliberately
+invalid clients for the expected diagnostics without executing them.
+On Linux it uses GCC and LeakSanitizer to check 1,000 concatenated streams
+and injects a failed `fdopen` into both CLIs. These tests exercise specific
+paths. The [differential suites](testing.md) compare selected results
+against patched C.

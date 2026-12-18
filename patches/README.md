@@ -13,14 +13,8 @@ filename order. Each patch message has the rationale (and reproducer where appli
 | `counters-0002-decompression-blocks.patch` | The decompressor's block counter `currBlockNo` (`Int32`) overflows after 2^31 - 1 blocks of a stream; it becomes a `UInt32`. |
 | `counters-0003-first-stream-flag.patch` | `bzip2`'s stream counter (`Int32`) overflows after 2^31 concatenated streams; it becomes a flag for the first stream. |
 
-Only counters-0002 changes code that is translated here (the type of
-`currBlockNo` in `BZ2_decompress`). counters-0001 changes compress.c, but not
-`makeMaps_e` or `generateMTFValues`.
-
-To make the patched tree (as the tests do):
-
-```
-mkdir -p build/src
-git -C bzip2 archive HEAD | tar -x -C build/src
-for p in patches/*.patch; do patch -d build/src -p1 < "$p"; done
-```
+The [Rust runner](../tools/lab/native.rs) reads the submodule commit
+recorded in the parent repository's `HEAD`, exports a clean archive, and
+applies the patches in order with `--fuzz=0`. Commands that use C regenerate
+`build/lab/src` and leave the submodule checkout untouched. Run
+`git submodule update --init` once, then use any [differential command](../docs/testing.md).

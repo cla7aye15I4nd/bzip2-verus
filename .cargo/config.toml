@@ -1,0 +1,2 @@
+[alias]
+lab = "run --quiet --locked --"

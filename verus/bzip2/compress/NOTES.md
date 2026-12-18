@@ -1,18 +1,18 @@
 # generateMTFValues in Verus
 
 `makeMaps_e` and `generateMTFValues` of bzip2 compress.c (lines 105-231 of
-the patched tree `build/src`), translated statement by statement into Verus,
+the patched tree `build/lab/src`), translated statement by statement into Verus,
 with raw pointers and permissions for the C pointers, and verified free of
 undefined behaviour, including reads of uninitialized memory.
 
 | File | Contents |
 |---|---|
-| `../common/estate.rs` | `EState` of bzlib_private.h:196-267, `#[repr(C)]`, C field order and types |
+| `../../common/estate.rs` | `EState` of bzlib_private.h:196-267, `#[repr(C)]`, C field order and types |
 | `compress.rs` | the statement (`pre`, `post`, `compress_block_pre`) and the translation, the C as comments with file:line |
 | `mem.rs` | arr1 as two element types: `retype` of a dead u32 cell into two u16 cells |
 | `lib.rs` | crate root, the checked entry, the extern "C" boundary (trusted) |
-| `../common/arr.rs` | the shared array library, used as is |
-| `../../tests/compress/` | the differential test (`diff.c`, `run.sh`) |
+| `../../common/arr.rs` | the shared array library, used as is |
+| `../../../tests/compress/` | the differential probe (`diff.c`) |
 
 ## What is verified
 
@@ -134,11 +134,11 @@ an even address is aligned for u16. Since then `--no-cheating` flags nothing
 
 ## Tests
 
-`tests/compress/run.sh build` makes `build/src`, verifies the crate with
-`--no-cheating` and compiles it twice into a staticlib (`-C opt-level=2`;
-and `-C opt-level=1` with overflow checks and debug assertions), then links
-`tests/compress/diff.c` with gcc `-O2`, and with clang-21 ASan, UBSan and
-`-DBZ_DEBUG`. `run.sh diff` runs both on `tests/corpus/c`.
+`cargo lab diff compress --sanitizers` prepares `build/lab/src`, verifies
+the crate with `--no-cheating` and builds optimized and checked Rust static
+libraries. It links `tests/compress/diff.c` with GCC `-O2` and with Clang
+ASan, UBSan and `-DBZ_DEBUG`, runs both on `tests/corpus/c` and compares
+their traces.
 
 `diff.c` includes the real compress.c, decodes each input as the Lean
 pilot's `compress_fuzz.c` does, copies the state into fresh allocations, runs
@@ -157,8 +157,7 @@ Measured 2026-12-18:
 | Sanitizer reports, AssertD failures, Rust panics | 0 | 0 |
 
 The `-v` dumps of the two runs are equal, and the C part of the dump is
-byte-equal to the Lean pilot's `build/test/c_O2.txt`. `run.sh build` took
-7.78 s and `run.sh diff` 1.66 s wall.
+byte-equal to the Lean pilot's `build/test/c_O2.txt`.
 
 Checks of the checks (scratch, `build/tmp/mut`, rerun on the final code): 15 mutants of the
 translation, the statement and the checked entry, each verified separately.

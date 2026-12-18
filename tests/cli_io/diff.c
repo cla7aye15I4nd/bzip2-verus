@@ -1,5 +1,5 @@
 /*
- * Differential test harness for verus/cli_io against C bzip2 (build/src/bzip2.c).
+ * Differential test harness for verus/cli_io against C bzip2 (build/lab/src/bzip2.c).
  *
  * Tests:
  *  1. verus_compressStream vs C bzip2 on sample1/2/3.ref + tests/corpus/c/*
@@ -33,7 +33,7 @@ extern int   verus_uncompress_file(const char *name, int smallMode, int keepInpu
 extern int   verus_testf_file(const char *name, int smallMode, int noisy);
 
 static const char *g_c_bzip2 = NULL;
-static char g_tmpdir[256];
+static const char *g_tmpdir;
 static int g_failures = 0;
 
 static int count_open_fds(void) {
@@ -373,56 +373,34 @@ static void test_cli_0003_fd_leaks(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) {
-        fprintf(stderr, "Usage: %s <c-bzip2-bin> [corpus-c-dir] [corpus-d-dir]\n", argv[0]);
+    if (argc < 6) {
+        fprintf(stderr, "Usage: %s <c-bzip2-bin> <tmpdir> <samples> --c INPUT... --d INPUT...\n", argv[0]);
         return 2;
     }
     g_c_bzip2 = argv[1];
-    snprintf(g_tmpdir, sizeof(g_tmpdir), "build/tmp/cli_io_diff_%d", (int)getpid());
-    mkdir(g_tmpdir, 0700);
-
-    /* Redirect stderr to /dev/null during noisy negative tests? Keep stdout for summary! */
+    g_tmpdir = argv[2];
     int fd_start = count_open_fds();
 
-    /* 1. Samples */
-    const char *refs[] = { "bzip2/sample1.ref", "bzip2/sample2.ref", "bzip2/sample3.ref" };
-    const char *bz2s[] = { "bzip2/sample1.bz2", "bzip2/sample2.bz2", "bzip2/sample3.bz2" };
-    for (int i = 0; i < 3; i++) {
-        test_compress_one(refs[i], 1);
-        test_compress_one(refs[i], 9);
-        test_decompress_and_test_one(bz2s[i], 1);
+    for (int i = 1; i <= 3; i++) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/sample%d.ref", argv[3], i);
+        test_compress_one(path, 1);
+        test_compress_one(path, 9);
+        snprintf(path, sizeof(path), "%s/sample%d.bz2", argv[3], i);
+        test_decompress_and_test_one(path, 1);
     }
 
-    /* 2. Corpus C (compress) */
-    int n_c = 0;
-    if (argc >= 3) {
-        DIR *d = opendir(argv[2]);
-        if (!d) { perror(argv[2]); return 2; }
-        struct dirent *de;
-        while ((de = readdir(d)) != NULL) {
-            if (de->d_name[0] == '.') continue;
-            char p[512];
-            snprintf(p, sizeof(p), "%s/%s", argv[2], de->d_name);
-            test_compress_one(p, 1);
+    int n_c = 0, n_d = 0, decode = 0;
+    for (int i = 4; i < argc; i++) {
+        if (strcmp(argv[i], "--c") == 0) { decode = 0; continue; }
+        if (strcmp(argv[i], "--d") == 0) { decode = 1; continue; }
+        if (decode) {
+            test_decompress_and_test_one(argv[i], 1);
+            n_d++;
+        } else {
+            test_compress_one(argv[i], 1);
             n_c++;
         }
-        closedir(d);
-    }
-
-    /* 3. Corpus D (test + decompress) */
-    int n_d = 0;
-    if (argc >= 4) {
-        DIR *d = opendir(argv[3]);
-        if (!d) { perror(argv[3]); return 2; }
-        struct dirent *de;
-        while ((de = readdir(d)) != NULL) {
-            if (de->d_name[0] == '.') continue;
-            char p[512];
-            snprintf(p, sizeof(p), "%s/%s", argv[3], de->d_name);
-            test_decompress_and_test_one(p, 1);
-            n_d++;
-        }
-        closedir(d);
     }
 
     /* 4. Patch-specific regression tests */

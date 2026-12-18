@@ -9,8 +9,8 @@ The shared primitives and translated crates verify with `--no-cheating`. Their p
 ```
 bzip2/                         upstream bzip2 at f5dfc96 (submodule)
 patches/                       patches applied before translation (patches/README.md)
+tools/lab/                     Rust runner for verification, differential tests, fuzzing and replay
 verus/
-  verify.sh                    build trusted interfaces, verify translated code and build both binaries
   common/                      shared verified primitives (arr.rs, estate.rs, crctable.rs)
   ffi/bzlib.rs                 trusted bzlib.h ABI, BzStream and allocator callbacks
   libc/                        trusted C standard library and POSIX specifications
@@ -33,13 +33,13 @@ verus/
     cli/                       ← bzip2.c
       util/                    uInt64, filename/suffix, Cell list, CLI flag parser
       io/                      state.rs, errors.rs, files.rs, streams.rs, driver.rs
-      bin/                     main.rs -> build/e2e/bzip2_verus
+      bin/                     main.rs -> build/lab/release/bzip2_verus
     bzip2recover/              ← bzip2recover.c (spec.rs, bitstream.rs, recover.rs,
-                                                 main.rs -> build/e2e/bzip2recover_verus)
+                                                 main.rs -> build/lab/release/bzip2recover_verus)
 tests/                         per-module & end-to-end differential tests + corpus
 ```
 
-## Verification Summary (`bash verus/verify.sh`)
+## Verification Summary (`cargo lab verify`)
 
 | Crate | Source | Verus (`--no-cheating`) |
 |---|---|---|
@@ -59,22 +59,20 @@ tests/                         per-module & end-to-end differential tests + corp
 
 ## Running Verification & Tests
 
-Initialize the `bzip2` submodule for the sample files and follow the
-[patch instructions](patches/README.md) to prepare `build/src` for the C
-differential tests. The permission tests use Linux, GCC, LeakSanitizer and
-Python 3. The recovery tests also use `clang-21`.
+Run the [Rust test runner](docs/testing.md) from the repository root.
+Put Verus on `PATH` or set `VERUS` to the verifier executable. The runner
+prepares the patched C sources and builds each command's dependencies.
 
-```bash
-# Set VERUS to the verifier executable. Use the same version for all checks.
-export VERUS=/path/to/verus
-# Verify common and bzip2 with --no-cheating and build both CLI binaries
-bash verus/verify.sh
-
-# Permission contracts, concatenated streams and injected fdopen failures
-bash tests/permissions/run.sh
-bash tests/permissions/runtime.sh
-
-# End-to-end differential tests with patched C sources in build/src
-bash tests/e2e/run.sh
-bash tests/bzip2recover/run.sh
+```text
+git submodule update --init
+cargo lab verify
+cargo lab diff bzlib_file --sanitizers
+cargo lab e2e
+cargo lab permissions
+cargo lab fuzz --seed 1234 --iterations 1000
 ```
+
+Use `cargo lab all` to run verification, permission checks, end-to-end
+tests, all nine module suites in both profiles and a fuzz campaign.
+See [Testing and replay](docs/testing.md) for prerequisites, smaller runs,
+failure artifacts and Huffman coverage.

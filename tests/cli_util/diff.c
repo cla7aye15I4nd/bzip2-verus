@@ -1,4 +1,4 @@
-/* Differential test: Verus cli_util vs C build/src/bzip2.c.
+/* Differential test: Verus cli_util vs C build/lab/src/bzip2.c.
  * Tests: uInt64_from_UInt32s, uInt64_to_double, uInt64_isZero, uInt64_qrm10,
  *        uInt64_toAscii, copyFileName, containsDubiousChars, hasSuffix,
  *        mapSuffix, addFlagsFromEnvVar, snocString, setExit, parse_cli_flags.

@@ -1,6 +1,6 @@
 /* Differential test of BZ2_decompress: the same program is linked once with
-   the C decompress.c and once with the Verus translation (libbzdec.a), and
-   the two outputs are compared byte for byte (run.sh).
+   the C decompress.c and once with the Verus translation (libverus_decompress.a), and
+   the two outputs are compared byte for byte (cargo lab diff decompress).
 
    Input format (as bzip2-lean/lean/Tests/decompress_fuzz.c):
      byte 0     bit 0: small; bits 1-7, mod 3: chunking: 0 random chunk

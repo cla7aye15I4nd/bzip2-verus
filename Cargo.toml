@@ -1,0 +1,18 @@
+[package]
+name = "bzip2-lab"
+version = "0.1.0"
+edition = "2024"
+publish = false
+rust-version = "1.89"
+
+[[bin]]
+name = "bzip2-lab"
+path = "tools/lab/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+rand = "0.8"
+sha2 = "0.10"
+tempfile = "3"
+wait-timeout = "0.2"
