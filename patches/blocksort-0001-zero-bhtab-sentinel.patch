@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bzip2-verus <bzip2-verus@local>
+Date: Thu, 18 Dec 2026 04:00:00 +0000
+Subject: [PATCH] blocksort: zero the final sentinel word of bhtab in fallbackSort
+
+In fallbackSort, nBhtab is computed as 2 + (nblock / 32) and bhtab[0..nBhtab)
+is zeroed.  The sentinel loop immediately afterwards executes:
+
+   for (i = 0; i < 32; i++) {
+      SET_BH(nblock + 2*i);
+      CLEAR_BH(nblock + 2*i + 1);
+   }
+
+which performs read-modify-write operations on bit indices up to nblock + 63,
+i.e. word index (nblock + 63) / 32.  Whenever nblock % 32 != 0,
+(nblock + 63) / 32 == 2 + (nblock / 32) == nBhtab, so SET_BH / CLEAR_BH read
+and modify the uninitialized word bhtab[nBhtab] (allocated via malloc as
+s->ftab, which has 65537 UInt32 entries and is large enough for any valid
+nblock <= 900000).
+
+Zero 1 + ((nblock + 63) / 32) words instead so every word touched by the
+sentinel loop is initialized first.
+---
+ blocksort.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/blocksort.c b/blocksort.c
+index 085e19a..2e3c8ab 100644
+--- a/blocksort.c
++++ b/blocksort.c
+@@ -240,7 +240,7 @@ void fallbackSort ( UInt32* fmap,
+       fmap[k] = i;
+    }
+ 
+-   nBhtab = 2 + (nblock / 32);
++   nBhtab = 1 + ((nblock + 63) / 32);
+    for (i = 0; i < nBhtab; i++) bhtab[i] = 0;
+    for (i = 0; i < 256; i++) SET_BH(ftab[i]);
+ 
+-- 
+2.43.0
