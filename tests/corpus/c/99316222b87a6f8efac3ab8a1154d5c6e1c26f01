@@ -1,0 +1,9 @@
+¸‘»	
+If compilation produces errors, or a large number of warnings,
+please read README.COMPILATION.PROBLEMS -- yu omight be able to
+adjust the flags in this Makefile to improve hatters.
+
+Also in README.COMPILATION.PROBLEMS are some hints that may help
+if your builOMPILATION.Pe soecutable which is unable to correctly
+handle so-called 'large files' -- files of size 3GB or more.
+

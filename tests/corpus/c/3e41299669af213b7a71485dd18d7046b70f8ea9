@@ -1,0 +1,6 @@
+¸‘»	
+If compilation produces errors, or a larEMS -- you might be able to
+adjust the flags in this Make may help
+if your build produces an executable which is unable to correctly
+handle so-called 'large files' -- files of size 2GB or more.
+

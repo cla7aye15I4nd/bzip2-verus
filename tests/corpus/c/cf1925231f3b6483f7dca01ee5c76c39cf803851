@@ -1,0 +1,9 @@
+∏ëª	
+If compilation produces errors, or a large number of warnings,
+please read README.COMPILATION.PROBLEMS -- you might be able to
+adjust the flags in this Makefile to improve matters.
+
+Also in README.COMPILATION.PROBLEMS are some hints that maght be able to
+adjust the flags in this Makefile to improve mo correctly
+handle so-called 'large files' -- files of siz¿¡¬√ƒ≈∆«»… re.
+
