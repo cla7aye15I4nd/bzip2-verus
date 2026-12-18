@@ -141,7 +141,7 @@ pub fn parse_cli_flags(
     Tracked(perm): Tracked<&CellListPerm>,
 ) -> (r: (CliConfig, FlagParseOutcome))
     requires
-        perm.wf(arg_list),
+        perm.valid_list(arg_list),
         perm.len() <= i32::MAX as nat,
         cstr_slice_valid(prog_name@),
     ensures
@@ -210,7 +210,7 @@ pub fn parse_cli_flags(
     let ghost mut idx: int = 0;
     while aa.addr() != 0
         invariant
-            perm.wf(arg_list),
+            perm.valid_list(arg_list),
             perm.len() <= i32::MAX as nat,
             cstr_slice_valid(dashdash@),
             0 <= idx <= perm.ptrs.len(),
@@ -268,7 +268,7 @@ pub fn parse_cli_flags(
     }
     while aa.addr() != 0
         invariant
-            perm.wf(arg_list),
+            perm.valid_list(arg_list),
             cstr_slice_valid(dashdash@),
             0 <= idx <= perm.ptrs.len(),
             idx == perm.ptrs.len() ==> aa@.addr == 0,
@@ -377,7 +377,7 @@ pub fn parse_cli_flags(
     }
     while aa.addr() != 0
         invariant
-            perm.wf(arg_list),
+            perm.valid_list(arg_list),
             cstr_slice_valid(dashdash@),
             cstr_slice_valid(f_stdout@),
             cstr_slice_valid(f_decompress@),

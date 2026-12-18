@@ -7,7 +7,7 @@ use crate::state::*;
 use core::mem::MaybeUninit;
 use libc_io::arr::Arr;
 use libc_io::{
-    c_fchmod, c_fchown, c_fclose, c_fdopen, c_fopen, c_lstat, c_open_excl, c_stat, c_utime,
+    c_fchmod, c_fchown, c_fclose, c_fdopen_owned, c_fopen, c_lstat, c_open_excl, c_stat, c_utime,
     cstr_valid, stat_atime, stat_gid, stat_mode, stat_mtime, stat_nlink, stat_uid, CFile,
     CStatBuf, FilePerm,
 };
@@ -53,8 +53,8 @@ pub fn fopen_output_safely(
     ensures
         r.0@.addr != 0 ==> {
             &&& r.1@.is_some()
-            &&& r.1@.unwrap().ptr == r.0
-            &&& !r.1@.unwrap().is_std
+            &&& r.1@.unwrap().ptr() == r.0
+            &&& !r.1@.unwrap().is_std()
         },
         r.0@.addr == 0 ==> r.1@.is_none(),
 {
@@ -63,7 +63,7 @@ pub fn fopen_output_safely(
     if fh < 0 {
         return (core::ptr::null_mut(), Tracked(None));
     }
-    let (fp, Tracked(file_perm)) = c_fdopen(fh, mode, Tracked(fdp), Tracked(ma));
+    let (fp, Tracked(file_perm)) = c_fdopen_owned(fh, mode, Tracked(fdp), Tracked(ma));
     if fp.addr() == 0 {
         (core::ptr::null_mut(), Tracked(None))
     } else {

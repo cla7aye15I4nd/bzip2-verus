@@ -4,7 +4,7 @@
 
 use libc_io::arr::{carve, uncarve, wr, Arr};
 use libc_io::{c_write_stderr_bytes, cstr_valid, CFile, FilePerm};
-use libc_spec::{c_free, c_malloc};
+use libc_spec::{c_free, c_malloc, malloc_block};
 use vstd::layout::{align_of, size_of};
 use vstd::prelude::*;
 use vstd::raw_ptr::PointsTo;
@@ -90,13 +90,14 @@ pub tracked struct BitStreamPerm {
 
 impl BitStreamPerm {
     pub open spec fn wf(&self, bs: *mut BitStream) -> bool {
+        &&& malloc_block(bs as *mut u8, vstd::layout::size_of::<BitStream>() as int)
         &&& bs@.addr != 0
         &&& bs@.metadata == ()
         &&& self.pt.ptr() == bs
         &&& self.pt.is_init()
         &&& self.pt.value().handle@.addr != 0
-        &&& self.file_perm.ptr == self.pt.value().handle
-        &&& !self.file_perm.is_std
+        &&& self.file_perm.ptr() == self.pt.value().handle
+        &&& !self.file_perm.is_std()
         &&& (self.pt.value().mode == b'r' || self.pt.value().mode == b'w')
         &&& (self.pt.value().mode == b'r' ==> {
             &&& 0 <= self.pt.value().buffLive <= 7
@@ -180,6 +181,7 @@ pub fn try_alloc_buf(n: usize) -> (r: (*mut u8, Tracked<Option<Arr<u8>>>))
     requires
         0 < n <= isize::MAX as usize,
     ensures
+        r.0.addr() != 0 ==> malloc_block(r.0, r.1@.unwrap().n as int),
         r.0@.addr != 0 ==> {
             &&& r.1@.is_some()
             &&& r.1@.unwrap().wf()
@@ -203,6 +205,7 @@ pub fn try_alloc_buf(n: usize) -> (r: (*mut u8, Tracked<Option<Arr<u8>>>))
 /// Free a buffer previously allocated with `try_alloc_buf`.
 pub fn free_buf(p: *mut u8, Tracked(a): Tracked<Arr<u8>>)
     requires
+        malloc_block(p, a.n as int),
         p@.addr != 0,
         a.wf(),
         a.base == p,
@@ -217,6 +220,7 @@ pub fn try_alloc_cstr(s: &[u8], len: usize) -> (r: (*mut u8, Tracked<Option<Arr<
         len <= s.len(),
         len < isize::MAX as usize,
     ensures
+        r.0.addr() != 0 ==> malloc_block(r.0, r.1@.unwrap().n as int),
         r.0@.addr != 0 ==> {
             &&& r.1@.is_some()
             &&& cstr_valid(r.1@.unwrap())
@@ -254,6 +258,7 @@ pub fn try_alloc_cstr(s: &[u8], len: usize) -> (r: (*mut u8, Tracked<Option<Arr<
 /// Allocate a 2-byte NUL-terminated C string (e.g. `"rb"`, `"wb"`).
 pub fn try_alloc_cstr2(b0: u8, b1: u8) -> (r: (*mut u8, Tracked<Option<Arr<u8>>>))
     ensures
+        r.0.addr() != 0 ==> malloc_block(r.0, r.1@.unwrap().n as int),
         r.0@.addr != 0 ==> {
             &&& r.1@.is_some()
             &&& cstr_valid(r.1@.unwrap())

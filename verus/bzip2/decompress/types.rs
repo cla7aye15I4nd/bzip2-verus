@@ -2,7 +2,7 @@
 // constants, the permission bundle and the trusted BZALLOC call wrapper.
 use crate::arr::*;
 use core::mem::MaybeUninit;
-pub use libc_spec::{AllocFn, BzStream, FreeFn, call_bzalloc};
+pub use bzlib_sys::{AllocFn, BzStream, FreeFn, call_bzalloc};
 use vstd::prelude::*;
 use vstd::raw_ptr::*;
 use vstd::std_specs::maybe_uninit::MaybeUninitAdditionalSpecFns;

@@ -1,8 +1,6 @@
 // Standalone 100%-Verus bzip2 CLI executable entry point.
 // All CLI orchestration inside `verus!` is verified with `--no-cheating` (0 errors).
-// Links ONLY verified Verus crates (`verus_cli_util`, `verus_cli_io`, `verus_bzlib_file`,
-// `verus_bzlib_comp`, `verus_bzlib_decomp`, `verus_compress`, `verus_decompress`,
-// `verus_blocksort`, `verus_huffman`, `verus_common`, `libc_io`, `libc_spec`) + libc.
+// Uses the trusted libc and bzlib_sys interfaces. No C codec is linked.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused)]
 
 use libc_io::arr::rd;

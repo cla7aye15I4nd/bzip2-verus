@@ -1,7 +1,7 @@
 // Thin extern "C" FFI wrappers for differential testing and C integration.
 // Mirrors verus/decompress/entry.rs: bridges raw C pointers to Verus tracked permissions.
 use crate::bzlib;
-use libc_spec::BzStream;
+use bzlib_sys::BzStream;
 use vstd::prelude::*;
 
 #[unsafe(no_mangle)]

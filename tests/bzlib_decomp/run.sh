@@ -14,9 +14,11 @@ mkdir -p "$B"
 # 1. Verify + export .vir and .rlib with --no-cheating
 $V verus/bzip2/bzlib/decomp/lib.rs --crate-type=lib --crate-name=verus_bzlib_decomp \
   --import libc_spec=build/tcb/libc_spec.vir \
+  --import bzlib_sys=build/tcb/bzlib_sys.vir \
   --import verus_decompress=build/dec/verus_decompress.vir \
   -L dependency=build/tcb -L dependency=build/dec \
   --extern libc_spec=build/tcb/liblibc_spec.rlib \
+  --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
   --extern verus_decompress=build/dec/libverus_decompress.rlib \
   --no-cheating \
   --export "$B/verus_bzlib_decomp.vir" \
@@ -25,9 +27,11 @@ $V verus/bzip2/bzlib/decomp/lib.rs --crate-type=lib --crate-name=verus_bzlib_dec
 # 2. Build staticlib for C linking
 $V verus/bzip2/bzlib/decomp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_decomp \
   --import libc_spec=build/tcb/libc_spec.vir \
+  --import bzlib_sys=build/tcb/bzlib_sys.vir \
   --import verus_decompress=build/dec/verus_decompress.vir \
   -L dependency=build/tcb -L dependency=build/dec \
   --extern libc_spec=build/tcb/liblibc_spec.rlib \
+  --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
   --extern verus_decompress=build/dec/libverus_decompress.rlib \
   --no-cheating --no-verify \
   --compile -C opt-level=2 -o "$B/libverus_bzlib_decomp.a"

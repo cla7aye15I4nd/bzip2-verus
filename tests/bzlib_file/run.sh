@@ -16,12 +16,14 @@ mkdir -p "$B" "$TMPDIR"
 $V "$B/stream_bridge.rs" \
   --crate-type=lib --crate-name=stream_bridge \
   --import libc_spec=build/tcb/libc_spec.vir \
+  --import bzlib_sys=build/tcb/bzlib_sys.vir \
   --import libc_io=build/tcb/libc_io.vir \
   --import verus_bzlib_comp=build/bzlib_comp/verus_bzlib_comp.vir \
   --import verus_bzlib_decomp=build/bzlib_decomp/verus_bzlib_decomp.vir \
   -L dependency=build/tcb -L dependency=build/dec \
   -L dependency=build/bzlib_comp -L dependency=build/bzlib_decomp \
   --extern libc_spec=build/tcb/liblibc_spec.rlib \
+  --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
   --extern libc_io=build/tcb/liblibc_io.rlib \
   --extern verus_bzlib_comp=build/bzlib_comp/libverus_bzlib_comp.rlib \
   --extern verus_bzlib_decomp=build/bzlib_decomp/libverus_bzlib_decomp.rlib \
@@ -32,12 +34,14 @@ $V "$B/stream_bridge.rs" \
 $V verus/bzip2/bzlib/file/lib.rs \
   --crate-type=lib --crate-name=verus_bzlib_file \
   --import libc_spec=build/tcb/libc_spec.vir \
+  --import bzlib_sys=build/tcb/bzlib_sys.vir \
   --import libc_io=build/tcb/libc_io.vir \
   --import stream_bridge="$B/stream_bridge.vir" \
   -L dependency=build/tcb -L dependency=build/dec \
   -L dependency=build/bzlib_comp -L dependency=build/bzlib_decomp \
   -L dependency="$B" \
   --extern libc_spec=build/tcb/liblibc_spec.rlib \
+  --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
   --extern libc_io=build/tcb/liblibc_io.rlib \
   --extern stream_bridge="$B/libstream_bridge.rlib" \
   --no-cheating \
@@ -48,12 +52,14 @@ $V verus/bzip2/bzlib/file/lib.rs \
 $V verus/bzip2/bzlib/file/lib.rs \
   --crate-type=staticlib --crate-name=verus_bzlib_file \
   --import libc_spec=build/tcb/libc_spec.vir \
+  --import bzlib_sys=build/tcb/bzlib_sys.vir \
   --import libc_io=build/tcb/libc_io.vir \
   --import stream_bridge="$B/stream_bridge.vir" \
   -L dependency=build/tcb -L dependency=build/dec \
   -L dependency=build/bzlib_comp -L dependency=build/bzlib_decomp \
   -L dependency="$B" \
   --extern libc_spec=build/tcb/liblibc_spec.rlib \
+  --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
   --extern libc_io=build/tcb/liblibc_io.rlib \
   --extern stream_bridge="$B/libstream_bridge.rlib" \
   --no-cheating --no-verify \
