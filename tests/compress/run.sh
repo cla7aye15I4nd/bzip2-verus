@@ -1,5 +1,6 @@
 #!/bin/bash
-# Differential test of generateMTFValues against its Verus translation.
+# Differential test of generateMTFValues, sendMTFValues, and BZ2_compressBlock
+# against their Verus translations.
 # Run from the repository root; everything goes to build/.
 #   tests/compress/run.sh build   patched source, the Verus library (verified
 #                                 with --no-cheating, then compiled), harnesses
@@ -14,7 +15,7 @@ VERUS=${VERUS:-/home/moe/OwnSpec/build/tmp/verus/dl/verus-x86-linux/verus}
 CF="-std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -I$S"
 LIB="$S/blocksort.c $S/huffman.c $S/crctable.c $S/randtable.c $S/bzlib.c $S/decompress.c"
 SAN="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
-VFLAGS="verus/compress/lib.rs --crate-type=staticlib --crate-name=verus_compress --no-cheating --compile"
+VFLAGS="verus/compress/lib.rs --crate-type=staticlib --crate-name=verus_compress --import compress_deps=$B/compress_deps.vir --no-cheating --compile"
 export TMPDIR=$PWD/build/tmp
 mkdir -p $B $TMPDIR
 
@@ -23,8 +24,17 @@ build)
   rm -rf $S; mkdir -p $S
   git -C bzip2 archive HEAD | tar -x -C $S
   for p in patches/*.patch; do patch -s -d $S -p1 < "$p"; done
-  $VERUS $VFLAGS -C opt-level=2 -o $B/libverus_compress.a
-  $VERUS $VFLAGS -C opt-level=1 -C overflow-checks=on -C debug-assertions=on \
+  $VERUS $B/compress_deps.rs --crate-type=lib --crate-name=compress_deps \
+    --export $B/compress_deps.vir --compile -C opt-level=2 -o $B/libcompress_deps.rlib
+  $VERUS $B/compress_deps.rs --crate-type=lib --crate-name=compress_deps \
+    --export $B/compress_deps_dbg.vir --compile -C opt-level=1 -C overflow-checks=on \
+    -C debug-assertions=on -o $B/libcompress_deps_dbg.rlib
+  $VERUS $VFLAGS --extern compress_deps=$B/libcompress_deps.rlib \
+    -C opt-level=2 -o $B/libverus_compress.a
+  $VERUS verus/compress/lib.rs --crate-type=staticlib --crate-name=verus_compress \
+    --import compress_deps=$B/compress_deps_dbg.vir \
+    --extern compress_deps=$B/libcompress_deps_dbg.rlib --no-cheating --compile \
+    -C opt-level=1 -C overflow-checks=on -C debug-assertions=on \
     -o $B/libverus_compress_dbg.a
   gcc -O2 $CF -o $B/diff_O2 $T/diff.c $LIB $B/libverus_compress.a -lpthread -ldl -lm
   clang-21 $SAN -DBZ_DEBUG $CF -o $B/diff_san $T/diff.c $LIB $B/libverus_compress_dbg.a \

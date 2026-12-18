@@ -18,6 +18,8 @@
 #include "compress.c"
 
 extern int verus_generateMTFValues ( EState* s );
+extern int verus_sendMTFValues ( EState* s );
+extern int verus_compressBlock ( EState* s, UChar is_last_block );
 
 static uint32_t xorshift ( uint32_t* x )
 {
@@ -122,6 +124,10 @@ static EState* copy_case ( EState* s )
    t->ptr = (UInt32*)t->arr1;
    t->mtfv = (UInt16*)t->arr1;
    t->block = (UChar*)t->arr2;
+   if (s->zbits != NULL)
+      t->zbits = (UChar*)t->arr2 + (s->zbits - (UChar*)s->arr2);
+   else
+      t->zbits = NULL;
    return t;
 }
 
@@ -129,10 +135,13 @@ static EState* copy_case ( EState* s )
 static int compare ( EState* c, EState* v )
 {
    EState a, b;
+   if ((c->zbits == NULL) != (v->zbits == NULL)) return 1;
+   if (c->zbits != NULL &&
+       (c->zbits - (UChar*)c->arr2) != (v->zbits - (UChar*)v->arr2)) return 1;
    memcpy(&a, c, sizeof(EState));
    memcpy(&b, v, sizeof(EState));
    b.arr1 = a.arr1; b.arr2 = a.arr2; b.ftab = a.ftab;
-   b.ptr = a.ptr; b.block = a.block; b.mtfv = a.mtfv;
+   b.ptr = a.ptr; b.block = a.block; b.mtfv = a.mtfv; b.zbits = a.zbits;
    if (memcmp(&a, &b, sizeof(EState)) != 0) return 1;
    if (memcmp(c->arr1, v->arr1, arr1_bytes(c)) != 0) return 2;
    if (memcmp(c->arr2, v->arr2, arr2_bytes(c)) != 0) return 3;
@@ -140,10 +149,46 @@ static int compare ( EState* c, EState* v )
    return 0;
 }
 
+static const char* err_name ( int d )
+{
+   return d == 1 ? "EState" : d == 2 ? "arr1" : d == 3 ? "arr2" :
+          d == 4 ? "ftab" : "verus entry returned nonzero";
+}
+
+/* Prepare a fresh EState for BZ2_compressBlock from raw input data. */
+static EState* decode_cb_case ( const uint8_t* data, size_t size,
+                                Bool first_block, uint32_t seed )
+{
+   EState* s = decode_case(data, size);
+   s->firstBlock = first_block;
+   s->blockNo = 1u + (seed & 0xffffu);
+   s->blockCRC = xorshift(&seed);
+   s->combinedCRC = xorshift(&seed);
+   s->numZ = 0;
+   s->verbosity = 0;
+   if (!first_block) {
+      Int32 live = (Int32)(seed % 32u);
+      s->bsLive = live;
+      s->bsBuff = live == 0 ? 0u : (xorshift(&seed) & (~0u << (32 - live)));
+   } else {
+      s->bsLive = 99;
+      s->bsBuff = 0xdeadbeefu;
+   }
+   memset(s->selector, 0xa5, sizeof(s->selector));
+   memset(s->selectorMtf, 0x5a, sizeof(s->selectorMtf));
+   memset(s->len, 0x33, sizeof(s->len));
+   memset(s->code, 0x44, sizeof(s->code));
+   memset(s->rfreq, 0x55, sizeof(s->rfreq));
+   memset(s->len_pack, 0x66, sizeof(s->len_pack));
+   return s;
+}
+
 int main ( int argc, char** argv )
 {
    int a, first = 1, verbose = 0;
-   long cases = 0, mismatches = 0, symbols = 0, maxblock = 0;
+   long cases = 0, send_cases = 0, cb_cases = 0;
+   long mismatches = 0, send_mismatches = 0, cb_mismatches = 0;
+   long symbols = 0, maxblock = 0, total_z = 0;
    if (sizeof(EState) != 55776) {
       fprintf(stderr, "sizeof(EState) = %lu, the Verus struct has 55776\n",
               (unsigned long)sizeof(EState));
@@ -155,13 +200,18 @@ int main ( int argc, char** argv )
       long size;
       uint8_t* data;
       EState *s, *t;
-      int rv, d;
+      int rv, d, idx;
       Int32 k;
+      uint32_t seed;
       if (!f) { perror(argv[a]); return 2; }
       fseek(f, 0, SEEK_END); size = ftell(f); fseek(f, 0, SEEK_SET);
       data = malloc(size > 0 ? size : 1);
       if (fread(data, 1, size, f) != (size_t)size) { perror(argv[a]); return 2; }
       fclose(f);
+      idx = a - first;
+      seed = (uint32_t)(idx + 1) * 2654435761u;
+
+      /* 1. generateMTFValues */
       s = decode_case(data, size);
       t = copy_case(s);
       generateMTFValues(s);
@@ -172,12 +222,10 @@ int main ( int argc, char** argv )
       if (s->nblock > maxblock) maxblock = s->nblock;
       if (d != 0) {
          mismatches++;
-         printf("MISMATCH %s: %s\n", argv[a],
-                d == 1 ? "EState" : d == 2 ? "arr1" : d == 3 ? "arr2" :
-                d == 4 ? "ftab" : "verus_generateMTFValues returned nonzero");
+         printf("MISMATCH generateMTFValues %s: %s\n", argv[a], err_name(d));
       }
       if (verbose) {
-         printf("case %d nInUse %d nMTF %d\nfreq", a - first, s->nInUse, s->nMTF);
+         printf("case %d nInUse %d nMTF %d\nfreq", idx, s->nInUse, s->nMTF);
          for (k = 0; k < 258; k++) printf(" %d", s->mtfFreq[k]);
          printf("\nuseq");
          for (k = 0; k < 256; k++) printf(" %u", s->unseqToSeq[k]);
@@ -185,11 +233,91 @@ int main ( int argc, char** argv )
          for (k = 0; k < s->nMTF; k++) printf(" %u", s->mtfv[k]);
          printf("\n");
       }
+      free_case(t);
+
+      /* 2. sendMTFValues (starting from s right after generateMTFValues) */
+      s->zbits = (UChar*)(&((UChar*)s->arr2)[s->nblock]);
+      s->numZ = 0;
+      s->verbosity = 0;
+      {
+         Int32 live = (Int32)(seed % 32u);
+         s->bsLive = live;
+         s->bsBuff = live == 0 ? 0u : (xorshift(&seed) & (~0u << (32 - live)));
+      }
+      memset(s->selector, 0xa5, sizeof(s->selector));
+      memset(s->selectorMtf, 0x5a, sizeof(s->selectorMtf));
+      memset(s->len, 0x33, sizeof(s->len));
+      memset(s->code, 0x44, sizeof(s->code));
+      memset(s->rfreq, 0x55, sizeof(s->rfreq));
+      memset(s->len_pack, 0x66, sizeof(s->len_pack));
+      t = copy_case(s);
+      sendMTFValues(s);
+      rv = verus_sendMTFValues(t);
+      d = rv != 0 ? 5 : compare(s, t);
+      send_cases++;
+      if (d != 0) {
+         send_mismatches++;
+         printf("MISMATCH sendMTFValues %s: %s\n", argv[a], err_name(d));
+      }
       free_case(s);
       free_case(t);
+
+      /* 3. BZ2_compressBlock (cycle all 4 combinations of firstBlock / is_last_block) */
+      {
+         Bool fb = (idx & 1) == 0 ? True : False;
+         Bool lb = (idx & 2) == 0 ? True : False;
+         s = decode_cb_case(data, size, fb, seed ^ 0x12345678u);
+         t = copy_case(s);
+         BZ2_compressBlock(s, lb);
+         rv = verus_compressBlock(t, lb);
+         d = rv != 0 ? 5 : compare(s, t);
+         cb_cases++;
+         total_z += s->numZ;
+         if (d != 0) {
+            cb_mismatches++;
+            printf("MISMATCH BZ2_compressBlock %s (fb=%d lb=%d): %s\n",
+                   argv[a], (int)fb, (int)lb, err_name(d));
+         }
+         free_case(s);
+         free_case(t);
+      }
+
       free(data);
    }
-   printf("cases %ld, MTF symbols %ld, largest nblock %ld, mismatches %ld\n",
-          cases, symbols, maxblock, mismatches);
-   return mismatches != 0;
+
+   /* 4. Empty block (nblock == 0) cases for BZ2_compressBlock */
+   {
+      int mode;
+      for (mode = 0; mode < 4; mode++) {
+         Bool fb = (mode & 1) != 0 ? True : False;
+         Bool lb = (mode & 2) != 0 ? True : False;
+         uint8_t dummy[8] = { 0 };
+         EState *s = decode_cb_case(dummy, sizeof(dummy), fb, 0x9e3779b9u + (uint32_t)mode);
+         EState *t;
+         int rv, d;
+         s->nblock = 0;
+         memset(s->inUse, 0, sizeof(s->inUse));
+         t = copy_case(s);
+         BZ2_compressBlock(s, lb);
+         rv = verus_compressBlock(t, lb);
+         d = rv != 0 ? 5 : compare(s, t);
+         cb_cases++;
+         total_z += s->numZ;
+         if (d != 0) {
+            cb_mismatches++;
+            printf("MISMATCH BZ2_compressBlock empty (fb=%d lb=%d): %s\n",
+                   (int)fb, (int)lb, err_name(d));
+         }
+         free_case(s);
+         free_case(t);
+      }
+   }
+
+   printf("generateMTFValues: cases %ld, MTF symbols %ld, largest nblock %ld, mismatches %ld | "
+          "sendMTFValues: cases %ld, mismatches %ld | "
+          "BZ2_compressBlock: cases %ld, bytes %ld, mismatches %ld\n",
+          cases, symbols, maxblock, mismatches,
+          send_cases, send_mismatches,
+          cb_cases, total_z, cb_mismatches);
+   return (mismatches + send_mismatches + cb_mismatches) != 0;
 }

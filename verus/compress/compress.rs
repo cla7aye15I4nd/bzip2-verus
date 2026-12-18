@@ -17,14 +17,10 @@ broadcast use {vstd::raw_ptr::group_raw_ptr_axioms, vstd::layout::layout_of_prim
 // The statement
 // ---------------------------------------------------------------------------
 
-/// The fields that the two functions read and never write are unchanged.
+/// Every field but nInUse, unseqToSeq, mtfFreq and nMTF (the ones the two
+/// functions write) is unchanged.
 pub open spec fn keeps(a: EState, b: EState) -> bool {
-    &&& b.ptr == a.ptr
-    &&& b.block == a.block
-    &&& b.mtfv == a.mtfv
-    &&& b.nblock == a.nblock
-    &&& b.inUse == a.inUse
-    &&& b.blockSize100k == a.blockSize100k
+    b == EState { nInUse: b.nInUse, unseqToSeq: b.unseqToSeq, mtfFreq: b.mtfFreq, nMTF: b.nMTF, ..a }
 }
 
 /// After makeMaps_e: nInUse is written, and unseqToSeq[c] is written, below
@@ -103,7 +99,7 @@ pub proof fn pre_of_compress_block(e: EState, a1: Arr<u32>, a2: Arr<u8>, bs: int
 }
 
 /// What holds after the call: nInUse, unseqToSeq, mtfFreq[0 .. EOB] and nMTF
-/// are written; mtfv[0 .. nMTF) are written u16 cells; arr1 is now the u16
+/// are written; mtfv[0 .. nMTF) are written u16 cells, at most EOB = nInUse + 1; arr1 is now the u16
 /// cells [0, 2k) and the u32 cells [k, n), k = max(nblock, 1).
 pub open spec fn post(e0: EState, e: EState, n: int, out: Arr1) -> bool {
     let k = if e0.nblock == 0 {
@@ -119,7 +115,8 @@ pub open spec fn post(e0: EState, e: EState, n: int, out: Arr1) -> bool {
     &&& out.lo.wf()
     &&& out.lo.base == e0.mtfv
     &&& out.lo.n == 2 * k
-    &&& forall|c: int| 0 <= c < val(e.nMTF) ==> #[trigger] out.lo.init(c)
+    &&& forall|c: int|
+        0 <= c < val(e.nMTF) ==> #[trigger] out.lo.init(c) && (out.lo.val(c) as int) <= val(e.nInUse) + 1
     &&& hi_ok(out.hi, e0.ptr, k, e0.nblock as int, n)
 }
 
@@ -325,7 +322,7 @@ pub fn generateMTFValues(
             lo.wf(),
             lo.base == mtfv,
             lo.n == 2 * (i as int),
-            forall|c: int| 0 <= c < wr ==> #[trigger] lo.init(c),
+            forall|c: int| 0 <= c < wr ==> #[trigger] lo.init(c) && (lo.val(c) as int) <= N + 1,
         decreases nb - i,
     {
         /* C, compress.c:164-165
@@ -398,7 +395,7 @@ pub fn generateMTFValues(
                         lo.wf(),
                         lo.base == mtfv,
                         lo.n == 2 * (i as int) + 2,
-                        forall|c: int| 0 <= c < wr ==> #[trigger] lo.init(c),
+                        forall|c: int| 0 <= c < wr ==> #[trigger] lo.init(c) && (lo.val(c) as int) <= N + 1,
                     decreases zPend,
                 {
                     /* C, compress.c:177-183
@@ -566,7 +563,7 @@ pub fn generateMTFValues(
                 lo.wf(),
                 lo.base == mtfv,
                 lo.n == 2 * K,
-                forall|c: int| 0 <= c < wr ==> #[trigger] lo.init(c),
+                forall|c: int| 0 <= c < wr ==> #[trigger] lo.init(c) && (lo.val(c) as int) <= N + 1,
             decreases zPend,
         {
             /* C, compress.c:215-221

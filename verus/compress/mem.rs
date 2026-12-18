@@ -118,6 +118,88 @@ pub proof fn retype(
     lo.n = (2 * i + 2) as nat;
 }
 
+/// An address that is a multiple of 4 is aligned for u32.
+pub proof fn lemma_align_u32(x: int)
+    requires
+        x % 4 == 0,
+    ensures
+        x % (align_of::<u32>() as int) == 0,
+{
+    broadcast use {vstd::layout::align_properties, vstd::layout::align_nonzero};
+
+    let a = align_of::<u32>() as int;
+    assert(4int % a == 0 && a > 0);
+    assert(a == 1 || a == 2 || a == 4) by (nonlinear_arith)
+        requires
+            4int % a == 0,
+            a > 0,
+    ;
+    assert(x % a == 0) by (nonlinear_arith)
+        requires
+            x % 4 == 0,
+            a == 1 || a == 2 || a == 4,
+    ;
+}
+
+/// arr1 as n u32 cells again, after generateMTFValues and sendMTFValues:
+/// the bytes of the u16 cells [0, 2k) become the u32 cells [0, k) (their
+/// values die, as they do in C when the next block's ptr is written), and
+/// the u32 cells [k, n) are kept. Ghost only.
+pub proof fn unretype(
+    tracked lo: Arr<u16>,
+    tracked hi: Map<int, PointsTo<u32>>,
+    ptr: *mut u32,
+    mtfv: *mut u16,
+    k: int,
+    n: int,
+) -> (tracked a: Arr<u32>)
+    requires
+        0 <= k <= n,
+        alias_ok(ptr, mtfv, n),
+        lo.wf(),
+        lo.base == mtfv,
+        lo.n == 2 * k,
+        forall|c: int|
+            #![trigger hi.dom().contains(c)]
+            #![trigger hi[c]]
+            k <= c < n ==> hi.dom().contains(c) && hi[c].ptr() == elem(ptr, c),
+    ensures
+        a.wf(),
+        a.base == ptr,
+        a.n == n,
+    decreases k,
+{
+    if k == 0 {
+        lemma_align_u32(ptr.addr() as int);
+        Arr { m: hi, base: ptr, n: n as nat }
+    } else {
+        let tracked mut lo = lo;
+        let tracked mut hi = hi;
+        let tracked mut c1 = lo.m.tracked_remove(2 * k - 1);
+        let tracked mut c0 = lo.m.tracked_remove(2 * k - 2);
+        c0.leak_contents();
+        c1.leak_contents();
+        let tracked r0 = c0.into_raw();
+        let tracked r1 = c1.into_raw();
+        let a: int = ptr.addr() + (k - 1) * 4;
+        assert(mtfv.addr() + (2 * k - 2) * 2 == a);
+        assert(mtfv.addr() + (2 * k - 1) * 2 == a + 2);
+        let tracked r = r0.join(r1);
+        assert(r.dom() =~= Set::range(a, a + 4));
+        assert(a % 4 == 0) by (nonlinear_arith)
+            requires
+                a == ptr.addr() + (k - 1) * 4,
+                ptr.addr() as int % 4 == 0,
+        ;
+        lemma_align_u32(a);
+        let tracked pt = r.into_typed::<u32>(a as usize);
+        assert(pt.ptr()@ == elem(ptr, k - 1)@);
+        hi.tracked_insert(k - 1, pt);
+        let tracked lo2 = Arr { m: lo.m, base: mtfv, n: (2 * k - 2) as nat };
+        unretype(lo2, hi, ptr, mtfv, k - 1, n)
+    }
+}
+
 /// C: `v = ptr[i];` on a u32 cell still held.
 #[inline(always)]
 pub fn rd_hi(ptr: *mut u32, i: usize, Tracked(m): Tracked<&Map<int, PointsTo<u32>>>) -> (v: u32)
