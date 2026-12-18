@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bzip2-verus <bzip2-verus@local>
+Date: Thu, 18 Dec 2026 12:00:00 +0000
+Subject: [PATCH] cli: avoid integer truncation and signed overflow in bzip2.c
+
+Fix integer width and signed-overflow bugs in the bzip2 CLI argument and
+flag handling:
+
+- Change myMalloc(Int32) to myMalloc(size_t) and guard 5 + strlen(name)
+  in snocString against size_t wraparound before allocating.
+- Change addFlagsFromEnvVar's token length counters i, j, k from Int32
+  to size_t, and the short-flag scan index j in main() from Int32 to
+  size_t.
+- Bound the total number of argument cells in argList to INT_MAX before
+  counting filenames so numFileNames and numFilesProcessed cannot
+  overflow Int32, and guard numFilesProcessed increments against
+  INT_MAX.
+- Saturate strlen(aa->name) at INT_MAX when computing longestFileName,
+  and use size_t in pad() to avoid signed truncation/overflow.
+- Cap verbosity increments at 5 in both -v and --verbose (verbosity is
+  clamped to 4 immediately after flag parsing).
+---
+ bzip2.c | 42 +++++++++++++++++++++++++++++++++---------
+ 1 file changed, 33 insertions(+), 9 deletions(-)
+
+diff --git a/bzip2.c b/bzip2.c
+index 1111111..2222222 100644
+--- a/bzip2.c
++++ b/bzip2.c
+@@ -54,6 +54,7 @@
+ #include <math.h>
+ #include <errno.h>
+ #include <ctype.h>
++#include <limits.h>
+ #include "bzlib.h"
+ 
+ #define ERROR_IF_EOF(i)       { if ((i) == EOF)  ioError(); }
+@@ -221,7 +222,7 @@
+ static void    compressedStreamEOF   ( void )        NORETURN;
+ 
+ static void    copyFileName ( Char*, Char* );
+-static void*   myMalloc     ( Int32 );
++static void*   myMalloc     ( size_t );
+ static void    applySavedFileAttrToOutputFile ( IntNative fd );
+ 
+ 
+@@ -920,9 +921,11 @@
+ static 
+ void pad ( Char *s )
+ {
+-   Int32 i;
+-   if ( (Int32)strlen(s) >= longestFileName ) return;
+-   for (i = 1; i <= longestFileName - (Int32)strlen(s); i++)
++   size_t i, slen;
++   if ( longestFileName <= 0 ) return;
++   slen = strlen(s);
++   if ( slen >= (size_t)longestFileName ) return;
++   for (i = 0; i < (size_t)longestFileName - slen; i++)
+       fprintf ( stderr, " " );
+ }
+ 
+@@ -1729,11 +1732,11 @@
+ 
+ /*---------------------------------------------*/
+ static 
+-void *myMalloc ( Int32 n )
++void *myMalloc ( size_t n )
+ {
+    void* p;
+ 
+-   p = malloc ( (size_t)n );
++   p = malloc ( n );
+    if (p == NULL) outOfMemory ();
+    return p;
+ }
+@@ -1758,7 +1761,9 @@
+ {
+    if (root == NULL) {
+       Cell *tmp = mkCell();
+-      tmp->name = (Char*) myMalloc ( 5 + strlen(name) );
++      size_t len = strlen(name);
++      if (len > ((size_t)-1) - 5) outOfMemory ();
++      tmp->name = (Char*) myMalloc ( 5 + len );
+       strcpy ( tmp->name, name );
+       return tmp;
+    } else {
+@@ -1774,7 +1779,7 @@
+ static 
+ void addFlagsFromEnvVar ( Cell** argList, Char* varName ) 
+ {
+-   Int32 i, j, k;
++   size_t i, j, k;
+    Char *envbase, *p;
+ 
+    envbase = getenv(varName);
+@@ -1803,7 +1808,8 @@
+ 
+ IntNative main ( IntNative argc, Char *argv[] )
+ {
+-   Int32  i, j;
++   Int32  i;
++   size_t j;
+    Char   *tmp;
+    Cell   *argList;
+    Cell   *aa;
+@@ -1863,16 +1869,32 @@
+       APPEND_FILESPEC(argList, argv[i]);
+ 
+ 
++   /*-- Bound total argument cells so Int32 counters cannot overflow --*/
++   {
++      size_t nCells = 0;
++      for (aa = argList; aa != NULL; aa = aa->link) {
++         if (nCells >= (size_t)INT_MAX) {
++            fprintf ( stderr, "%s: too many arguments.\n", progName );
++            exit ( 1 );
++         }
++         nCells++;
++      }
++   }
++
+    /*-- Find the length of the longest filename --*/
+    longestFileName = 7;
+    numFileNames    = 0;
+    decode          = True;
+    for (aa = argList; aa != NULL; aa = aa->link) {
++      size_t slen;
++      Int32 slen32;
+       if (ISFLAG("--")) { decode = False; continue; }
+       if (aa->name[0] == '-' && decode) continue;
+       numFileNames++;
+-      if (longestFileName < (Int32)strlen(aa->name) )
+-         longestFileName = (Int32)strlen(aa->name);
++      slen = strlen(aa->name);
++      slen32 = (slen > (size_t)INT_MAX) ? INT_MAX : (Int32)slen;
++      if (longestFileName < slen32)
++         longestFileName = slen32;
+    }
+ 
+ 
+@@ -1923,7 +1945,7 @@
+                case '9': blockSize100k    = 9; break;
+                case 'V':
+                case 'L': license();            break;
+-               case 'v': verbosity++; break;
++               case 'v': if (verbosity < 5) verbosity++; break;
+                case 'h': usage ( progName );
+                          exit ( 0 );
+                          break;
+@@ -1955,7 +1977,7 @@
+       if (ISFLAG("--repetitive-fast"))   redundant(aa->name);        else
+       if (ISFLAG("--fast"))              blockSize100k = 1;          else
+       if (ISFLAG("--best"))              blockSize100k = 9;          else
+-      if (ISFLAG("--verbose"))           verbosity++;                else
++      if (ISFLAG("--verbose"))           { if (verbosity < 5) verbosity++; } else
+       if (ISFLAG("--help"))              { usage ( progName ); exit ( 0 ); }
+          else
+          if (strncmp ( aa->name, "--", 2) == 0) {
+@@ -1996,7 +2018,7 @@
+         for (aa = argList; aa != NULL; aa = aa->link) {
+            if (ISFLAG("--")) { decode = False; continue; }
+            if (aa->name[0] == '-' && decode) continue;
+-           numFilesProcessed++;
++           if (numFilesProcessed < INT_MAX) numFilesProcessed++;
+            compress ( aa->name );
+         }
+      }
+@@ -2012,7 +2034,7 @@
+          for (aa = argList; aa != NULL; aa = aa->link) {
+             if (ISFLAG("--")) { decode = False; continue; }
+             if (aa->name[0] == '-' && decode) continue;
+-            numFilesProcessed++;
++            if (numFilesProcessed < INT_MAX) numFilesProcessed++;
+             uncompress ( aa->name );
+          }      
+       }
+@@ -2031,7 +2053,7 @@
+          for (aa = argList; aa != NULL; aa = aa->link) {
+ 	    if (ISFLAG("--")) { decode = False; continue; }
+             if (aa->name[0] == '-' && decode) continue;
+-            numFilesProcessed++;
++            if (numFilesProcessed < INT_MAX) numFilesProcessed++;
+             testf ( aa->name );
+ 	 }
+       }
+-- 
+2.43.0

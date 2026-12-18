@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bzip2-verus <bzip2-verus@local>
+Date: Thu, 18 Dec 2026 12:00:00 +0000
+Subject: [PATCH] bzip2recover: fix off-by-one wrBlock bound in Pass 2
+
+Pass 1 populates rbStart[0..rbCtr-1] and rbEnd[0..rbCtr-1].  In Pass 2,
+when the last recovered block (wrBlock == rbCtr - 1) finishes, the check
+
+   if (wrBlock >= rbCtr) break;
+   wrBlock++;
+
+is false and advances wrBlock to rbCtr.  Subsequent iterations then read
+rbStart[rbCtr] and rbEnd[rbCtr] past the valid range 0..rbCtr-1.
+
+Check wrBlock + 1 >= rbCtr before incrementing so the loop terminates
+immediately after closing the last recovered block and maintains
+wrBlock < rbCtr throughout Pass 2.
+---
+ bzip2recover.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/bzip2recover.c b/bzip2recover.c
+index 1111111..2222222 100644
+--- a/bzip2recover.c
++++ b/bzip2recover.c
+@@ -501,7 +501,7 @@ Int32 main ( Int32 argc, Char** argv )
+             bsClose ( bsWr );
+             outFile = NULL;
+          }
+-         if (wrBlock >= rbCtr) break;
++         if (wrBlock + 1 >= rbCtr) break;
+          wrBlock++;
+       } else
+       if (bitsRead == rbStart[wrBlock]) {
+-- 
+2.43.0

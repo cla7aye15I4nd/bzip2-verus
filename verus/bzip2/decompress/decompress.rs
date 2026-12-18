@@ -933,8 +933,8 @@ pub fn arm_magic_4(
         if s.ll16 == core::ptr::null_mut() || s.ll4 == core::ptr::null_mut() {
             return Step::Ret(BZ_MEM_ERROR);
         }
-        // Not in the C (deviation D1, NOTES.md): ll4 is zero-filled, because
-        // SET_LL4 reads the byte it updates, which the C leaves uninitialized.
+        // Zero-fill ll4 (patches/decompress-0001-zero-ll4-on-alloc.patch):
+        // SET_LL4 performs read-modify-write on each byte of ll4.
         let mut k: usize = 0;
         while k < n4
             invariant

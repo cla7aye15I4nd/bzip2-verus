@@ -126,10 +126,7 @@ pub fn run_bzip2(
         cstr_slice_valid(prog_name_really@),
         bzip2_env.is_some() ==> cstr_slice_valid(bzip2_env.unwrap()@),
         bzip_env.is_some() ==> cstr_slice_valid(bzip_env.unwrap()@),
-        forall|i: int| 0 <= i < args.len() ==> {
-            &&& cstr_slice_valid((#[trigger] args[i])@)
-            &&& cstr_len_spec(args[i]@) + 5 <= isize::MAX as usize
-        },
+        forall|i: int| 0 <= i < args.len() ==> cstr_slice_valid((#[trigger] args[i])@),
 {
     proof {
         lemma_cstr_len_props(prog_name_really@);
@@ -172,10 +169,7 @@ pub fn run_bzip2(
         invariant
             perm.wf(arg_list),
             0 <= ai <= args.len(),
-            forall|i: int| 0 <= i < args.len() ==> {
-                &&& cstr_slice_valid((#[trigger] args[i])@)
-                &&& cstr_len_spec(args[i]@) + 5 <= isize::MAX as usize
-            },
+            forall|i: int| 0 <= i < args.len() ==> cstr_slice_valid((#[trigger] args[i])@),
         decreases args.len() - ai,
     {
         arg_list = snocString(arg_list, args[ai].as_slice(), Tracked(&mut perm));

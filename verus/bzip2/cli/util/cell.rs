@@ -221,7 +221,6 @@ pub fn mkCell() -> (r: (*mut Cell, Tracked<PointsTo<Cell>>))
 fn alloc_name_arr(name: &[u8]) -> (r: (*mut u8, Tracked<Arr<u8>>))
     requires
         cstr_slice_valid(name@),
-        cstr_len_spec(name@) + 5 <= isize::MAX as usize,
     ensures
         malloc_block(r.0, r.1@.n as int),
         r.0@.addr != 0,
@@ -230,6 +229,10 @@ fn alloc_name_arr(name: &[u8]) -> (r: (*mut u8, Tracked<Arr<u8>>))
         arr_cstr_bytes(r.1@) =~= cstr_bytes(name@),
 {
     let nlen = cstr_len(name);
+    if nlen > (isize::MAX as usize) - 5 {
+        c_write_stderr_bytes(b"\nbzip2: couldn't allocate enough memory\n");
+        c_exit(1);
+    }
     let alloc_sz: usize = nlen + 5;
     let (buf_ptr, Tracked(buf_raw)) = myMalloc(alloc_sz);
     let tracked mut arr = carve::<u8>(buf_raw, buf_ptr, alloc_sz as nat);
@@ -273,7 +276,6 @@ pub fn snocString(
     requires
         old(perm).wf(root),
         cstr_slice_valid(name@),
-        cstr_len_spec(name@) + 5 <= isize::MAX as usize,
     ensures
         final(perm).wf(new_root),
         final(perm).len() == old(perm).len() + 1,
