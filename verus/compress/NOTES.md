@@ -7,7 +7,7 @@ undefined behaviour, including reads of uninitialized memory.
 
 | File | Contents |
 |---|---|
-| `estate.rs` | `EState` of bzlib_private.h:196-267, `#[repr(C)]`, C field order and types |
+| `../common/estate.rs` | `EState` of bzlib_private.h:196-267, `#[repr(C)]`, C field order and types |
 | `compress.rs` | the statement (`pre`, `post`, `compress_block_pre`) and the translation, the C as comments with file:line |
 | `mem.rs` | arr1 as two element types: `retype` of a dead u32 cell into two u16 cells |
 | `lib.rs` | crate root, the checked entry, the extern "C" boundary (trusted) |

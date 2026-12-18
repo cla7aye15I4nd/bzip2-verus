@@ -5,6 +5,7 @@
 #[path = "../common/arr.rs"]
 pub mod arr;
 pub mod compress;
+#[path = "../common/estate.rs"]
 pub mod estate;
 pub mod mem;
 
