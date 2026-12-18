@@ -1,0 +1,3 @@
+# Build outputs, the patched source and generated test data
+build/
+target/
