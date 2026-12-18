@@ -12,6 +12,7 @@ use libc_io::{
     c_errno, c_fclose, c_fflush, c_fileno, c_fopen, c_isatty, c_remove, c_stat, c_stderr, c_stdin,
     c_stdout, c_write_stderr_bytes, stat_mode, CFile, CStatBuf, FilePerm,
 };
+use libc_spec::malloc_block;
 use vstd::prelude::*;
 use vstd::std_specs::maybe_uninit::MaybeUninitAdditionalSpecFns;
 
@@ -22,6 +23,7 @@ fn alloc_in_cstr(st: &mut CliState) -> (r: (*mut u8, Tracked<libc_io::arr::Arr<u
     requires
         old(st).wf(),
     ensures
+        malloc_block(r.0, r.1@.n as int),
         final(st).wf(),
         final(st).has_file_meta == old(st).has_file_meta,
         final(st).fileMetaInfo == old(st).fileMetaInfo,
@@ -45,6 +47,7 @@ fn alloc_out_cstr(st: &mut CliState) -> (r: (*mut u8, Tracked<libc_io::arr::Arr<
     requires
         old(st).wf(),
     ensures
+        malloc_block(r.0, r.1@.n as int),
         final(st).wf(),
         final(st).has_file_meta == old(st).has_file_meta,
         final(st).fileMetaInfo == old(st).fileMetaInfo,
@@ -68,6 +71,7 @@ fn alloc_mode2(st: &mut CliState, b0: u8, b1: u8) -> (r: (*mut u8, Tracked<libc_
     requires
         old(st).wf(),
     ensures
+        malloc_block(r.0, r.1@.n as int),
         final(st).wf(),
         final(st).has_file_meta == old(st).has_file_meta,
         final(st).fileMetaInfo == old(st).fileMetaInfo,
@@ -264,9 +268,10 @@ fn open_compress_streams(st: &mut CliState) -> (r: (
             &&& r.2@.addr != 0
             &&& r.4@.is_some()
             &&& r.5@.is_some()
-            &&& r.4@.unwrap().ptr == r.1
-            &&& r.5@.unwrap().ptr == r.2
-            &&& r.3 == r.5@.unwrap().is_std
+            &&& r.4@.unwrap().ptr() == r.1
+            &&& r.5@.unwrap().ptr() == r.2
+            &&& r.4@.unwrap().is_std() == (old(st).srcMode == SM_I2O)
+            &&& r.3 == r.5@.unwrap().is_std()
         },
 {
     if st.srcMode == SM_I2O {
@@ -388,10 +393,10 @@ fn open_uncompress_streams(st: &mut CliState) -> (r: (
             &&& r.2@.addr != 0
             &&& r.5@.is_some()
             &&& r.6@.is_some()
-            &&& r.5@.unwrap().ptr == r.1
-            &&& r.6@.unwrap().ptr == r.2
-            &&& r.3 == r.5@.unwrap().is_std
-            &&& r.4 == r.6@.unwrap().is_std
+            &&& r.5@.unwrap().ptr() == r.1
+            &&& r.6@.unwrap().ptr() == r.2
+            &&& r.3 == r.5@.unwrap().is_std()
+            &&& r.4 == r.6@.unwrap().is_std()
         },
 {
     if st.srcMode == SM_I2O {
@@ -678,6 +683,15 @@ pub fn compress(st: &mut CliState, name: Option<&[u8]>)
         return;
     }
 
+    compress_file(st);
+}
+
+fn compress_file(st: &mut CliState)
+    requires
+        old(st).wf(),
+    ensures
+        final(st).wf(),
+{
     let (ok, inStr, outStr, out_is_std, Tracked(in_opt), Tracked(out_opt)) =
         open_compress_streams(st);
     if !ok {
@@ -697,7 +711,8 @@ pub fn compress(st: &mut CliState, name: Option<&[u8]>)
 
     st.outputHandleJustInCase = outStr;
     st.deleteOutputOnInterrupt = true;
-    compressStream(st, inStr, outStr, out_is_std, Tracked(in_fp), Tracked(out_fp));
+    let in_is_std = st.srcMode == SM_I2O;
+    compressStream(st, inStr, outStr, in_is_std, out_is_std, Tracked(in_fp), Tracked(out_fp));
     st.outputHandleJustInCase = core::ptr::null_mut();
 
     if st.srcMode == SM_F2F {

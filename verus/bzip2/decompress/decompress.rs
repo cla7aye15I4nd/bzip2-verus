@@ -14,6 +14,7 @@ use crate::arr::*;
 use crate::huffman::*;
 use crate::lemmas::*;
 use crate::types::*;
+use bzlib_sys::bz_block;
 use core::mem::MaybeUninit;
 use vstd::layout::*;
 use vstd::prelude::*;
@@ -76,9 +77,12 @@ pub open spec fn bits(s: DState, strm: BzStream) -> int {
 // ------------------------------------------------------- the invariant
 /// Ownership of whichever heap arrays (tt, ll16, ll4) are non-null.
 pub open spec fn heap_own(s: DState, h: Heap) -> bool {
-    &&& (s.tt@.addr != 0 ==> h.tt.wf() && h.tt.base == s.tt)
-    &&& (s.ll16@.addr != 0 ==> h.ll16.wf() && h.ll16.base == s.ll16)
-    &&& (s.ll4@.addr != 0 ==> h.ll4.wf() && h.ll4.base == s.ll4)
+    &&& (s.tt@.addr != 0 ==> h.tt.wf() && h.tt.base == s.tt
+        && bz_block(s.tt as *mut u8, 4 * h.tt.n as int))
+    &&& (s.ll16@.addr != 0 ==> h.ll16.wf() && h.ll16.base == s.ll16
+        && bz_block(s.ll16 as *mut u8, 2 * h.ll16.n as int))
+    &&& (s.ll4@.addr != 0 ==> h.ll4.wf() && h.ll4.base == s.ll4
+        && bz_block(s.ll4 as *mut u8, h.ll4.n as int))
 }
 
 /// BzStream frame for BZ2_decompress: only input fields change, and avail_in does not increase.

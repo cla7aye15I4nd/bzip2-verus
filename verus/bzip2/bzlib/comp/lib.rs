@@ -12,7 +12,7 @@ pub use crctable::*;
 pub use spec::*;
 pub use stream::*;
 
-use libc_spec::BzStream;
+use bzlib_sys::BzStream;
 use vstd::prelude::*;
 
 /// TRUSTED (the C FFI boundary, not verified): C-callable wrapper for

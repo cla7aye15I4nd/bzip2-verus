@@ -1,19 +1,20 @@
 # bzip2-verus
 
-Complete translation and formal verification of **bzip2** (`bzip2` CLI + `libbz2` CLI-reachable paths + `bzip2recover`) in [Verus](https://github.com/verus-lang/verus), using raw pointers and per-cell permission tokens (`vstd::raw_ptr`). Every `bzip2` crate verifies with `--no-cheating` (zero `assume`, `admit`, `external_body`, `assume_specification`, or `global layout`) and compiles into standalone 100%-Verus binaries (`build/e2e/bzip2_verus` and `build/e2e/bzip2recover_verus`) linking zero C bzip2 source files.
+This project translates the **bzip2** CLI, the libbz2 paths it uses, and **bzip2recover** into [Verus](https://github.com/verus-lang/verus). Both binaries use raw pointers with per-element permissions and link no C bzip2 sources.
+
+The shared primitives and translated crates verify with `--no-cheating`. Their proofs cover memory accesses and selected algorithm properties under trusted FFI contracts. See [Verification scope](docs/verification.md) for examples, assumptions and limits.
 
 ## Layout
-
-The repository separates shared verified primitives, C standard library / POSIX specifications (`verus/libc/`), and translated bzip2 components (`verus/bzip2/`, mirroring `bzip2/` 1-to-1):
 
 ```
 bzip2/                         upstream bzip2 at f5dfc96 (submodule)
 patches/                       patches applied before translation (patches/README.md)
 verus/
-  verify.sh                    verify all crates (--no-cheating) and build both binaries
+  verify.sh                    build trusted interfaces, verify translated code and build both binaries
   common/                      shared verified primitives (arr.rs, estate.rs, crctable.rs)
-  libc/                        C standard library & POSIX specifications (same tier as bzip2)
-    spec/                      malloc/free, bzalloc/bzfree callbacks, BzStream
+  ffi/bzlib.rs                 trusted bzlib.h ABI, BzStream and allocator callbacks
+  libc/                        trusted C standard library and POSIX specifications
+    spec/                      malloc/free and allocation metadata
     io/                        FILE*, FilePerm, FdPerm, stdio & POSIX syscalls
   bzip2/                       1-to-1 mirror of bzip2/ C sources (all --no-cheating)
     huffman/                   ← huffman.c      (sum.rs [proof], huffman.rs [exec], lib.rs)
@@ -58,11 +59,22 @@ tests/                         per-module & end-to-end differential tests + corp
 
 ## Running Verification & Tests
 
+Initialize the `bzip2` submodule for the sample files and follow the
+[patch instructions](patches/README.md) to prepare `build/src` for the C
+differential tests. The permission tests use Linux, GCC, LeakSanitizer and
+Python 3. The recovery tests also use `clang-21`.
+
 ```bash
-# Verify every crate (--no-cheating) and build build/e2e/{bzip2_verus,bzip2recover_verus}
+# Set VERUS to the verifier executable. Use the same version for all checks.
+export VERUS=/path/to/verus
+# Verify common and bzip2 with --no-cheating and build both CLI binaries
 bash verus/verify.sh
 
-# End-to-end differential tests against patched C bzip2 and bzip2recover
+# Permission contracts, concatenated streams and injected fdopen failures
+bash tests/permissions/run.sh
+bash tests/permissions/runtime.sh
+
+# End-to-end differential tests with patched C sources in build/src
 bash tests/e2e/run.sh
 bash tests/bzip2recover/run.sh
 ```

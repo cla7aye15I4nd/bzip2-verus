@@ -19,7 +19,9 @@ build)
   for p in patches/*.patch; do patch -s -d $S -p1 < "$p"; done
   $V verus/bzip2/decompress/lib.rs --crate-type=staticlib --crate-name=bzdec \
     --import libc_spec=build/tcb/libc_spec.vir -L dependency=build/tcb \
-    --extern libc_spec=build/tcb/liblibc_spec.rlib --no-cheating --compile \
+    --import bzlib_sys=build/tcb/bzlib_sys.vir \
+    --extern libc_spec=build/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=build/tcb/libbzlib_sys.rlib --no-cheating --compile \
     -C opt-level=2 -o $B/out/libbzdec.a
   gcc -O2 $CF -o $B/out/d_c_O2 $T/difftest.c $LIB $S/decompress.c
   gcc -O2 $CF -o $B/out/d_v_O2 $T/difftest.c $LIB $B/out/libbzdec.a $RL

@@ -5,7 +5,8 @@
 // Verified with `--no-cheating`: 0 external_body, 0 assume, 0 admit.
 use core::ffi::c_void;
 use libc_io::{c_ferror, c_fflush, c_fgetc, c_fread, c_fwrite, c_ungetc, CFile, FilePerm};
-use libc_spec::{c_free, c_malloc, AllocFn, BzStream, FreeFn};
+use libc_spec::{c_free, c_malloc, malloc_block};
+use bzlib_sys::{AllocFn, BzStream, FreeFn};
 use verus_bzlib_comp::spec::{
     comp_inv, in_ok as comp_in_ok, out_buf_ok as comp_out_ok, CompPerm,
 };
@@ -117,6 +118,7 @@ pub open spec fn bzfile_buf_ptr(base: *mut u8) -> *mut u8 {
 /// Full structural invariant of an open `BZFILE*` handle between API calls.
 pub open spec fn bzfile_inv(base: *mut u8, p: BzFilePerm) -> bool {
     &&& bzfile_layouts_ok()
+    &&& malloc_block(base, BZFILE_TOTAL_SIZE as int)
     &&& base.addr() != 0
     &&& base.addr() as int % 8 == 0
     &&& base.addr() + BZFILE_TOTAL_SIZE < usize::MAX
@@ -439,7 +441,7 @@ fn set_err_both(
 pub fn myfeof(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: u8)
     requires
         f.addr() != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
     ensures
         r == BZ_TRUE || r == BZ_FALSE,
 {
@@ -471,7 +473,7 @@ pub fn BZ2_bzWriteOpen(
         },
         f.addr() != 0 ==> {
             &&& fp.is_some()
-            &&& fp.unwrap().ptr == f
+            &&& fp.unwrap().ptr() == f
         },
     ensures
         bzerror.addr() != 0 ==> {
@@ -606,7 +608,7 @@ pub fn BZ2_bzWrite(
             &&& old(bzf_perm).is_some()
             &&& bzfile_inv(b, old(bzf_perm).unwrap())
             &&& fp.is_some()
-            &&& fp.unwrap().ptr == old(bzf_perm).unwrap().meta.value().handle
+            &&& fp.unwrap().ptr() == old(bzf_perm).unwrap().meta.value().handle
             &&& (old(bzf_perm).unwrap().meta.value().writing != 0 && len == 0)
                 ==> old(bzf_perm).unwrap().strm.unwrap().value().avail_in == 0
         },
@@ -677,6 +679,7 @@ pub fn BZ2_bzWrite(
 
     loop
         invariant
+            malloc_block(b, BZFILE_TOTAL_SIZE as int),
             bzfile_layouts_ok(),
             b.addr() != 0,
             b.addr() as int % 8 == 0,
@@ -695,7 +698,7 @@ pub fn BZ2_bzWrite(
             p.meta.value().handle.addr() != 0,
             p.meta.value().writing != 0,
             p.meta.value().initialisedOk == BZ_TRUE,
-            fperm.ptr == handle,
+            fperm.ptr() == handle,
             p.strm.is_some(),
             p.strm.unwrap().ptr() == strm_ptr,
             p.strm.unwrap().is_init(),
@@ -822,7 +825,7 @@ pub fn BZ2_bzWriteClose64(
             &&& old(bzf_perm).is_some()
             &&& bzfile_inv(b, old(bzf_perm).unwrap())
             &&& fp.is_some()
-            &&& fp.unwrap().ptr == old(bzf_perm).unwrap().meta.value().handle
+            &&& fp.unwrap().ptr() == old(bzf_perm).unwrap().meta.value().handle
         },
         nbytes_in_lo32.addr() != 0 ==> old(in_lo_pt).is_some() && old(in_lo_pt).unwrap().ptr() == nbytes_in_lo32,
         nbytes_in_hi32.addr() != 0 ==> old(in_hi_pt).is_some() && old(in_hi_pt).unwrap().ptr() == nbytes_in_hi32,
@@ -869,6 +872,7 @@ pub fn BZ2_bzWriteClose64(
         if abandon == 0 && ptr_ref(meta_ptr, Tracked(&p.meta)).lastErr == BZ_OK {
             loop
                 invariant
+                    malloc_block(b, BZFILE_TOTAL_SIZE as int),
                     bzfile_layouts_ok(),
                     b.addr() != 0,
                     b.addr() as int % 8 == 0,
@@ -885,7 +889,7 @@ pub fn BZ2_bzWriteClose64(
                     p.meta.value().writing != 0,
                     p.meta.value().initialisedOk == BZ_TRUE,
                     p.meta.value().lastErr == BZ_OK,
-                    fperm.ptr == handle,
+                    fperm.ptr() == handle,
                     p.strm.is_some(),
                     p.strm.unwrap().ptr() == strm_ptr,
                     p.strm.unwrap().is_init(),
@@ -1011,7 +1015,7 @@ pub fn BZ2_bzReadOpen(
         },
         f.addr() != 0 ==> {
             &&& fp.is_some()
-            &&& fp.unwrap().ptr == f
+            &&& fp.unwrap().ptr() == f
         },
         (unused.addr() != 0 && 0 < nUnused && nUnused <= BZ_MAX_UNUSED) ==> {
             &&& unused_arr.is_some()
@@ -1251,7 +1255,7 @@ pub fn BZ2_bzRead(
             &&& old(bzf_perm).is_some()
             &&& bzfile_inv(b, old(bzf_perm).unwrap())
             &&& fp.is_some()
-            &&& fp.unwrap().ptr == old(bzf_perm).unwrap().meta.value().handle
+            &&& fp.unwrap().ptr() == old(bzf_perm).unwrap().meta.value().handle
             &&& (old(bzf_perm).unwrap().meta.value().writing == 0 ==> (
                 old(bzf_perm).unwrap().meta.value().lastErr == BZ_OK
                 || old(bzf_perm).unwrap().meta.value().lastErr == BZ_STREAM_END
@@ -1265,6 +1269,7 @@ pub fn BZ2_bzRead(
             &&& (len as nat) <= old(out_arr).unwrap().n
         },
     ensures
+        b.addr() != 0 ==> final(bzf_perm).unwrap().meta.value().writing == old(bzf_perm).unwrap().meta.value().writing,
         bzerror.addr() != 0 ==> {
             &&& final(bzerr_pt).is_some()
             &&& final(bzerr_pt).unwrap().ptr() == bzerror
@@ -1337,6 +1342,7 @@ pub fn BZ2_bzRead(
 
     loop
         invariant
+            malloc_block(b, BZFILE_TOTAL_SIZE as int),
             bzfile_layouts_ok(),
             b.addr() != 0,
             b.addr() as int % 8 == 0,
@@ -1360,7 +1366,7 @@ pub fn BZ2_bzRead(
             p.meta.value().writing == 0,
             p.meta.value().initialisedOk == BZ_TRUE,
             0 <= p.meta.value().bufN <= BZ_MAX_UNUSED,
-            fperm.ptr == handle,
+            fperm.ptr() == handle,
             p.strm.is_some(),
             p.strm.unwrap().ptr() == strm_ptr,
             p.strm.unwrap().is_init(),

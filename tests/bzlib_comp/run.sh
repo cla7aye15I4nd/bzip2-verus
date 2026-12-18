@@ -24,9 +24,11 @@ build)
   # 2. Verify & export verus_bzlib_comp (rlib + vir) with --no-cheating
   $VERUS verus/bzip2/bzlib/comp/lib.rs --crate-type=lib --crate-name=verus_bzlib_comp \
     --import libc_spec=build/tcb/libc_spec.vir \
+    --import bzlib_sys=build/tcb/bzlib_sys.vir \
     --import comp_cb_dep=$B/comp_cb_dep.vir \
     -L dependency=build/tcb -L dependency=$B \
     --extern libc_spec=build/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
     --extern comp_cb_dep=$B/libcomp_cb_dep.rlib \
     --no-cheating --export $B/verus_bzlib_comp.vir --compile \
     -C opt-level=2 -o $B/libverus_bzlib_comp.rlib
@@ -34,17 +36,21 @@ build)
   # 3. Compile staticlibs (opt + dbg) for C linking
   $VERUS verus/bzip2/bzlib/comp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_comp \
     --import libc_spec=build/tcb/libc_spec.vir \
+    --import bzlib_sys=build/tcb/bzlib_sys.vir \
     --import comp_cb_dep=$B/comp_cb_dep.vir \
     -L dependency=build/tcb -L dependency=$B \
     --extern libc_spec=build/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
     --extern comp_cb_dep=$B/libcomp_cb_dep.rlib \
     --no-cheating --compile -C opt-level=2 -o $B/libverus_bzlib_comp.a
 
   $VERUS verus/bzip2/bzlib/comp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_comp \
     --import libc_spec=build/tcb/libc_spec.vir \
+    --import bzlib_sys=build/tcb/bzlib_sys.vir \
     --import comp_cb_dep=$B/comp_cb_dep_dbg.vir \
     -L dependency=build/tcb -L dependency=$B \
     --extern libc_spec=build/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
     --extern comp_cb_dep=$B/libcomp_cb_dep_dbg.rlib \
     --no-cheating --compile -C opt-level=1 -C overflow-checks=on \
     -C debug-assertions=on -o $B/libverus_bzlib_comp_dbg.a

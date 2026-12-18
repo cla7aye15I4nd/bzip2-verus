@@ -3,7 +3,7 @@
 use crate::crctable::BZ2_crc32Table;
 use core::ffi::c_void;
 use core::mem::MaybeUninit;
-use libc_spec::{AllocFn, BzStream, FreeFn, call_bzalloc, call_bzfree};
+use bzlib_sys::{bz_block, AllocFn, BzStream, FreeFn, call_bzalloc, call_bzfree};
 use verus_common::arr::*;
 use verus_decompress::decompress::{
     BZ2_decompress, BZ2_decompress_split, Inv, OutF, alloc_ok, bits, bz_rand_upd_mask, dec_post,
@@ -193,6 +193,7 @@ pub open spec fn decomp_state_ok(strm: *mut BzStream, strmp: PointsTo<BzStream>,
     &&& strmp.value().state@.addr != 0
     &&& dp.sp.ptr() == sp
     &&& dp.sp.is_init()
+    &&& bz_block(sp as *mut u8, size_of::<DState>() as int)
     &&& sp.addr() + 64144 < usize::MAX
     &&& dp.sp.value().strm == strm
     &&& end_heap_ok(dp.sp.value(), dp.h)
@@ -1615,7 +1616,8 @@ pub fn BZ2_bzDecompressEnd(
                     let dp = old(perm_opt).unwrap();
                     &&& dp.sp.ptr() == sp
                     &&& dp.sp.is_init()
-                    &&& (dp.sp.value().strm@.addr == strm@.addr ==> end_heap_ok(dp.sp.value(), dp.h))
+                    &&& (dp.sp.value().strm@.addr == strm@.addr ==> end_heap_ok(dp.sp.value(), dp.h)
+                        && bz_block(sp as *mut u8, size_of::<DState>() as int))
                 }
             })
         },

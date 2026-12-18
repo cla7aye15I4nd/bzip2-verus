@@ -30,10 +30,12 @@ build)
   # 2. Verify & export verus_cli_io (rlib + vir) with --no-cheating
   $VERUS verus/bzip2/cli/io/lib.rs --crate-type=lib --crate-name=verus_cli_io \
     --import libc_spec=build/tcb/libc_spec.vir \
+    --import bzlib_sys=build/tcb/bzlib_sys.vir \
     --import libc_io=build/tcb/libc_io.vir \
     --import bzfile_dep=$B/bzfile_dep.vir \
     -L dependency=build/tcb -L dependency=$B \
     --extern libc_spec=build/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
     --extern libc_io=build/tcb/liblibc_io.rlib \
     --extern bzfile_dep=$B/libbzfile_dep.rlib \
     --no-cheating --export $B/verus_cli_io.vir --compile \
@@ -42,20 +44,24 @@ build)
   # 3. Compile staticlibs (opt + dbg) for C linking
   $VERUS verus/bzip2/cli/io/lib.rs --crate-type=staticlib --crate-name=verus_cli_io \
     --import libc_spec=build/tcb/libc_spec.vir \
+    --import bzlib_sys=build/tcb/bzlib_sys.vir \
     --import libc_io=build/tcb/libc_io.vir \
     --import bzfile_dep=$B/bzfile_dep.vir \
     -L dependency=build/tcb -L dependency=$B \
     --extern libc_spec=build/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
     --extern libc_io=build/tcb/liblibc_io.rlib \
     --extern bzfile_dep=$B/libbzfile_dep.rlib \
     --no-cheating --compile -C opt-level=2 -o $B/libverus_cli_io.a
 
   $VERUS verus/bzip2/cli/io/lib.rs --crate-type=staticlib --crate-name=verus_cli_io \
     --import libc_spec=build/tcb/libc_spec.vir \
+    --import bzlib_sys=build/tcb/bzlib_sys.vir \
     --import libc_io=build/tcb/libc_io.vir \
     --import bzfile_dep=$B/bzfile_dep_dbg.vir \
     -L dependency=build/tcb -L dependency=$B \
     --extern libc_spec=build/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=build/tcb/libbzlib_sys.rlib \
     --extern libc_io=build/tcb/liblibc_io.rlib \
     --extern bzfile_dep=$B/libbzfile_dep_dbg.rlib \
     --no-cheating --compile -C opt-level=1 -C overflow-checks=on \

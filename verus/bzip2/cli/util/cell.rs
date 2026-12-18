@@ -7,7 +7,7 @@ use crate::filename::{
 };
 use libc_io::arr::{carve, rd, uncarve, wr, Arr};
 use libc_io::{c_exit, c_write_stderr_bytes, cstr_valid};
-use libc_spec::{c_free, c_malloc};
+use libc_spec::{c_free, c_malloc, malloc_block};
 use vstd::layout::{align_of, size_of};
 use vstd::prelude::*;
 use vstd::raw_ptr::*;
@@ -111,6 +111,15 @@ pub tracked struct CellListPerm {
 
 impl CellListPerm {
     pub open spec fn wf(&self, root: *mut Cell) -> bool {
+        &&& self.valid_list(root)
+        &&& forall|i: int| #![trigger self.ptrs[i]] 0 <= i < self.ptrs.len() ==> {
+            &&& malloc_block(self.ptrs[i] as *mut u8, size_of::<Cell>() as int)
+            &&& malloc_block(self.names[i].base, self.names[i].n as int)
+        }
+    }
+
+    /// Read-only traversal needs the links and initialized C strings.
+    pub open spec fn valid_list(&self, root: *mut Cell) -> bool {
         let len = self.ptrs.len();
         &&& (len == 0 ==> root@.addr == 0)
         &&& (len > 0 ==> root == self.ptrs[0])
@@ -162,6 +171,7 @@ pub fn myMalloc(n: usize) -> (r: (*mut u8, Tracked<PointsToRaw>))
         n > 0,
         n <= isize::MAX as usize,
     ensures
+        malloc_block(r.0, n as int),
         r.0@.metadata == (),
         r.0@.addr != 0,
         r.1@.is_range(r.0.addr() as int, n as int),
@@ -180,6 +190,7 @@ pub fn myMalloc(n: usize) -> (r: (*mut u8, Tracked<PointsToRaw>))
 /// C: `mkCell(void)` (bzip2.c:1740-1749).
 pub fn mkCell() -> (r: (*mut Cell, Tracked<PointsTo<Cell>>))
     ensures
+        malloc_block(r.0 as *mut u8, size_of::<Cell>() as int),
         r.0@.addr != 0,
         r.0@.metadata == (),
         r.1@.ptr() == r.0,
@@ -212,6 +223,7 @@ fn alloc_name_arr(name: &[u8]) -> (r: (*mut u8, Tracked<Arr<u8>>))
         cstr_slice_valid(name@),
         cstr_len_spec(name@) + 5 <= isize::MAX as usize,
     ensures
+        malloc_block(r.0, r.1@.n as int),
         r.0@.addr != 0,
         r.1@.base == r.0,
         cstr_valid(r.1@),
@@ -226,6 +238,7 @@ fn alloc_name_arr(name: &[u8]) -> (r: (*mut u8, Tracked<Arr<u8>>))
     while i < nlen
         invariant
             0 <= i <= nlen,
+            cstr_slice_valid(name@),
             nlen as nat == cstr_len_spec(name@),
             nlen < name.len(),
             alloc_sz == nlen + 5,
@@ -242,6 +255,9 @@ fn alloc_name_arr(name: &[u8]) -> (r: (*mut u8, Tracked<Arr<u8>>))
     wr(buf_ptr, nlen, 0u8, Tracked(&mut arr));
     proof {
         lemma_arr_cstr_len_unique(arr, nlen as nat);
+        assert forall|k: int| 0 <= k < nlen implies arr_cstr_bytes(arr)[k] == cstr_bytes(name@)[k] by {
+            assert(arr.init(k));
+        }
         assert(arr_cstr_bytes(arr) =~= cstr_bytes(name@));
     }
     (buf_ptr, Tracked(arr))
@@ -348,6 +364,8 @@ pub fn snocString(
                     &&& perm.names.dom().contains(i)
                     &&& perm.names[i].base == perm.cells[i].value().name
                     &&& cstr_valid(perm.names[i])
+                    &&& malloc_block(perm.ptrs[i] as *mut u8, size_of::<Cell>() as int)
+                    &&& malloc_block(perm.names[i].base, perm.names[i].n as int)
                 } by {
                     if i < idx {
                         assert(perm.ptrs[i] == old(perm).ptrs[i]);
@@ -399,6 +417,8 @@ pub fn freeCellList(root: *mut Cell, Tracked(perm): Tracked<CellListPerm>)
                     &&& perm.names.dom().contains(i)
                     &&& perm.names[i].base == perm.cells[i].value().name
                     &&& cstr_valid(perm.names[i])
+                    &&& malloc_block(perm.ptrs[i] as *mut u8, size_of::<Cell>() as int)
+                    &&& malloc_block(perm.names[i].base, perm.names[i].n as int)
                 },
         decreases total - idx,
     {

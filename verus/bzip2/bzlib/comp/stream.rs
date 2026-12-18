@@ -6,7 +6,7 @@ use crate::estate::*;
 use crate::spec::*;
 use core::ffi::c_void;
 use core::mem::MaybeUninit;
-use libc_spec::{call_bzalloc, call_bzfree, AllocFn, BzStream, FreeFn};
+use bzlib_sys::{call_bzalloc, call_bzfree, AllocFn, BzStream, FreeFn};
 use verus_compress::bits::out_ok;
 use verus_compress::block::{cb_pre, BZ2_compressBlock};
 use verus_compress::mem::alias_ok;

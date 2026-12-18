@@ -47,12 +47,14 @@ pub extern "C" fn verus_compressStream(
     st.blockSize100k = blockSize100k;
     st.verbosity = verbosity;
     st.workFactor = workFactor;
+    let (si, _) = c_stdin();
     let (so, _) = c_stdout();
     let out_is_std = zStream == so;
     compressStream(
         &mut st,
         stream,
         zStream,
+        stream == si,
         out_is_std,
         Tracked::assume_new(),
         Tracked::assume_new(),

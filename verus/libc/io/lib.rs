@@ -19,8 +19,8 @@ pub struct CFile {
     _opaque: [u8; 0],
 }
 
-// Platform-independent wrapper for POSIX `struct stat` (144 bytes on x86_64 Linux;
-// sized generously to 256 bytes and accessed only through C-side helpers).
+// Storage for Linux x86_64 struct stat (144 bytes). Initialize the entire
+// wrapper before either system call, including the unused tail.
 #[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub struct CStatBuf {
@@ -51,7 +51,7 @@ unsafe extern "C" {
     fn rewind(stream: *mut CFile);
     fn fileno(stream: *mut CFile) -> i32;
 
-    fn open(path: *const u8, oflag: i32, ...) -> i32;
+    fn open(path: *const core::ffi::c_char, oflag: i32, ...) -> i32;
     fn close(fd: i32) -> i32;
     fn remove(path: *const u8) -> i32;
     fn isatty(fd: i32) -> i32;
@@ -96,16 +96,25 @@ pub struct ExCFile(CFile);
 #[verifier::external_body]
 pub struct ExCStatBuf(CStatBuf);
 
-/// Linear permission token representing an open `FILE*` stream.
-/// Must be passed to `c_fclose` to close (prevents fd leaks and use-after-close).
+/// Only libc can issue a stream permission. Standard streams are borrowed
+/// from the process and may be acquired repeatedly, so they cannot be closed.
 pub tracked struct FilePerm {
-    pub ghost ptr: *mut CFile,
-    pub ghost is_std: bool,
+    ghost ptr: *mut CFile,
+    ghost is_std: bool,
 }
 
-/// Linear permission token representing an open POSIX file descriptor.
+/// Exclusive permission for an open descriptor, consumed by close or fdopen.
 pub tracked struct FdPerm {
-    pub ghost fd: i32,
+    ghost fd: i32,
+}
+
+impl FilePerm {
+    pub closed spec fn ptr(self) -> *mut CFile { self.ptr }
+    pub closed spec fn is_std(self) -> bool { self.is_std }
+}
+
+impl FdPerm {
+    pub closed spec fn fd(self) -> i32 { self.fd }
 }
 
 pub open spec fn cstr_valid(a: Arr<u8>) -> bool {
@@ -120,8 +129,8 @@ pub open spec fn cstr_valid(a: Arr<u8>) -> bool {
 pub fn c_stdin() -> (r: (*mut CFile, Tracked<FilePerm>))
     ensures
         r.0@.addr != 0,
-        r.1@.ptr == r.0,
-        r.1@.is_std == true,
+        r.1@.ptr() == r.0,
+        r.1@.is_std() == true,
 {
     (unsafe { stdin }, Tracked::assume_new())
 }
@@ -130,8 +139,8 @@ pub fn c_stdin() -> (r: (*mut CFile, Tracked<FilePerm>))
 pub fn c_stdout() -> (r: (*mut CFile, Tracked<FilePerm>))
     ensures
         r.0@.addr != 0,
-        r.1@.ptr == r.0,
-        r.1@.is_std == true,
+        r.1@.ptr() == r.0,
+        r.1@.is_std() == true,
 {
     (unsafe { stdout }, Tracked::assume_new())
 }
@@ -140,8 +149,8 @@ pub fn c_stdout() -> (r: (*mut CFile, Tracked<FilePerm>))
 pub fn c_stderr() -> (r: (*mut CFile, Tracked<FilePerm>))
     ensures
         r.0@.addr != 0,
-        r.1@.ptr == r.0,
-        r.1@.is_std == true,
+        r.1@.ptr() == r.0,
+        r.1@.is_std() == true,
 {
     (unsafe { stderr }, Tracked::assume_new())
 }
@@ -159,13 +168,14 @@ pub fn c_fopen(
         cstr_valid(*_ma),
         _ma.base as *const u8 == mode,
     ensures
-        r.0@.addr != 0 ==> r.1@.ptr == r.0 && !r.1@.is_std,
+        r.1@.ptr() == r.0,
+        !r.1@.is_std(),
 {
     (unsafe { fopen(path, mode) }, Tracked::assume_new())
 }
 
 #[verifier::external_body]
-pub fn c_fdopen(
+pub fn c_fdopen_owned(
     fd: i32,
     mode: *const u8,
     Tracked(_fdp): Tracked<FdPerm>,
@@ -173,20 +183,32 @@ pub fn c_fdopen(
 ) -> (r: (*mut CFile, Tracked<FilePerm>))
     requires
         fd >= 0,
-        _fdp.fd == fd,
+        _fdp.fd() == fd,
         cstr_valid(*_ma),
         _ma.base as *const u8 == mode,
     ensures
-        r.0@.addr != 0 ==> r.1@.ptr == r.0 && !r.1@.is_std,
+        r.1@.ptr() == r.0,
+        !r.1@.is_std(),
 {
-    (unsafe { fdopen(fd, mode) }, Tracked::assume_new())
+    // POSIX leaves fd open on failure. Both CLI callers transfer ownership
+    // unconditionally. Preserve the fdopen error across cleanup.
+    let f = unsafe { fdopen(fd, mode) };
+    if f.is_null() {
+        unsafe {
+            let saved = *__errno_location();
+            close(fd);
+            *__errno_location() = saved;
+        }
+    }
+    (f, Tracked::assume_new())
 }
 
 #[verifier::external_body]
 pub fn c_fclose(f: *mut CFile, Tracked(_fp): Tracked<FilePerm>) -> (r: i32)
     requires
         f@.addr != 0,
-        _fp.ptr == f,
+        _fp.ptr() == f,
+        !_fp.is_std(),
 {
     unsafe { fclose(f) }
 }
@@ -202,7 +224,7 @@ pub fn c_fread(
 ) -> (r: usize)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
         old(ba).wf(),
         old(ba).base == buf,
         n <= old(ba).n,
@@ -228,7 +250,7 @@ pub fn c_fwrite(
 ) -> (r: usize)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
         ba.wf(),
         ba.base as *const u8 == buf,
         n <= ba.n,
@@ -243,7 +265,7 @@ pub fn c_fwrite(
 pub fn c_fgetc(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
     ensures
         r == -1 || (0 <= r <= 255),
 {
@@ -254,7 +276,7 @@ pub fn c_fgetc(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
 pub fn c_fputc(c: i32, f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
         0 <= c <= 255,
 {
     unsafe { fputc(c, f) }
@@ -264,7 +286,7 @@ pub fn c_fputc(c: i32, f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i3
 pub fn c_ungetc(c: i32, f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
         0 <= c <= 255,
 {
     unsafe { ungetc(c, f) }
@@ -274,7 +296,7 @@ pub fn c_ungetc(c: i32, f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i
 pub fn c_ferror(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
 {
     unsafe { ferror(f) }
 }
@@ -283,7 +305,7 @@ pub fn c_ferror(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
 pub fn c_fflush(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
 {
     unsafe { fflush(f) }
 }
@@ -292,7 +314,7 @@ pub fn c_fflush(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
 pub fn c_rewind(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
 {
     unsafe { rewind(f) }
 }
@@ -301,7 +323,7 @@ pub fn c_rewind(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>)
 pub fn c_fileno(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
     requires
         f@.addr != 0,
-        fp.ptr == f,
+        fp.ptr() == f,
 {
     unsafe { fileno(f) }
 }
@@ -317,9 +339,9 @@ pub fn c_open_excl(
         cstr_valid(*_pa),
         _pa.base as *const u8 == path,
     ensures
-        r.0 >= 0 ==> r.1@.fd == r.0,
+        r.1@.fd() == r.0,
 {
-    let fd = unsafe { open(path, oflag, mode) };
+    let fd = unsafe { open(path.cast(), oflag, mode) };
     (fd, Tracked::assume_new())
 }
 
@@ -327,7 +349,7 @@ pub fn c_open_excl(
 pub fn c_close(fd: i32, Tracked(_fdp): Tracked<FdPerm>) -> (r: i32)
     requires
         fd >= 0,
-        _fdp.fd == fd,
+        _fdp.fd() == fd,
 {
     unsafe { close(fd) }
 }
@@ -385,6 +407,7 @@ pub fn c_stat(
     ensures
         r == 0 ==> final(buf).mem_contents().is_init(),
 {
+    buf.write(CStatBuf { raw: [0; 256] });
     unsafe { stat(path, buf.as_mut_ptr() as *mut c_void) }
 }
 
@@ -401,6 +424,7 @@ pub fn c_lstat(
     ensures
         r == 0 ==> final(buf).mem_contents().is_init(),
 {
+    buf.write(CStatBuf { raw: [0; 256] });
     unsafe { lstat(path, buf.as_mut_ptr() as *mut c_void) }
 }
 

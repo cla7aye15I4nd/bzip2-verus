@@ -3,7 +3,7 @@
 use crate::arr::{elem, Arr};
 use crate::estate::*;
 use core::mem::MaybeUninit;
-use libc_spec::BzStream;
+use bzlib_sys::{bz_block, BzStream};
 use verus_compress::bits::out_ok;
 use verus_compress::mem::alias_ok;
 use vstd::layout::*;
@@ -217,6 +217,10 @@ pub open spec fn base_inv(e: EState, a1: Arr<u32>, a2: Arr<u8>, ft: Arr<u32>) ->
 pub open spec fn comp_inv(strm_ptr: *mut BzStream, perm: CompPerm) -> bool {
     let e = perm.sp.value();
     let n = 100000 * e.blockSize100k;
+    &&& bz_block(perm.sp.ptr() as *mut u8, size_of::<EState>() as int)
+    &&& bz_block(perm.a1.base as *mut u8, 4 * perm.a1.n as int)
+    &&& bz_block(perm.a2.base, perm.a2.n as int)
+    &&& bz_block(perm.ft.base as *mut u8, 4 * perm.ft.n as int)
     &&& perm.sp.is_init()
     &&& perm.sp.ptr().addr() != 0
     &&& ini(e.strm)

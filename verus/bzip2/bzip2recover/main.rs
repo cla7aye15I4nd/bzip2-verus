@@ -1,7 +1,7 @@
 // Standalone 100%-Verus bzip2recover executable entry point.
 // All 14 functions of build/src/bzip2recover.c are translated and verified
 // inside `verus!` with `--no-cheating` (0 errors).
-// Links ONLY verified Verus crates (`verus_common`, `libc_spec`, `libc_io`) + libc.
+// Uses the trusted libc interfaces. No C recovery code is linked.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused)]
 
 mod bitstream;

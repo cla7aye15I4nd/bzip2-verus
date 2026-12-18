@@ -7,7 +7,7 @@ use crate::bitstream::*;
 use crate::spec::*;
 use libc_io::arr::Arr;
 use libc_io::{
-    c_close, c_exit, c_fdopen, c_fopen, c_open_excl, c_write_stderr_bytes, cstr_valid, CFile,
+    c_close, c_exit, c_fdopen_owned, c_fopen, c_open_excl, c_write_stderr_bytes, cstr_valid, CFile,
     FilePerm,
 };
 use vstd::prelude::*;
@@ -56,8 +56,8 @@ pub fn fopenOutputSafely(
     ensures
         r.0@.addr != 0 ==> {
             &&& r.1@.is_some()
-            &&& r.1@.unwrap().ptr == r.0
-            &&& !r.1@.unwrap().is_std
+            &&& r.1@.unwrap().ptr() == r.0
+            &&& !r.1@.unwrap().is_std()
         },
         r.0@.addr == 0 ==> r.1@.is_none(),
 {
@@ -73,7 +73,7 @@ pub fn fopenOutputSafely(
     }
     let tracked mode_a = mode_opt.tracked_unwrap();
     let (fp, Tracked(file_perm)) =
-        c_fdopen(fh, mode_p as *const u8, Tracked(fdp), Tracked(&mode_a));
+        c_fdopen_owned(fh, mode_p as *const u8, Tracked(fdp), Tracked(&mode_a));
     free_buf(mode_p, Tracked(mode_a));
     if fp.addr() == 0 {
         (core::ptr::null_mut(), Tracked(None))
@@ -214,8 +214,8 @@ fn open_input_rb(st: &RecoverState) -> (r: (*mut CFile, Tracked<Option<FilePerm>
     ensures
         r.0@.addr != 0 ==> {
             &&& r.1@.is_some()
-            &&& r.1@.unwrap().ptr == r.0
-            &&& !r.1@.unwrap().is_std
+            &&& r.1@.unwrap().ptr() == r.0
+            &&& !r.1@.unwrap().is_std()
         },
         r.0@.addr == 0 ==> r.1@.is_none(),
 {

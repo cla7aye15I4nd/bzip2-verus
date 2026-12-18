@@ -144,8 +144,8 @@ pub fn bsOpenReadStream(
     requires
         st.wf(),
         stream@.addr != 0,
-        file_perm.ptr == stream,
-        !file_perm.is_std,
+        file_perm.ptr() == stream,
+        !file_perm.is_std(),
     ensures
         r.1@.wf(r.0),
         r.1@.is_read(),
@@ -185,8 +185,8 @@ pub fn bsOpenWriteStream(
     requires
         st.wf(),
         stream@.addr != 0,
-        file_perm.ptr == stream,
-        !file_perm.is_std,
+        file_perm.ptr() == stream,
+        !file_perm.is_std(),
     ensures
         r.1@.wf(r.0),
         r.1@.is_write(),

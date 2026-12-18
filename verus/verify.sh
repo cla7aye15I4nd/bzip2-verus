@@ -4,6 +4,7 @@
 #
 # Layout:
 #   verus/common/       Shared verified primitives (Arr, EState, CRC-32 table)
+#   verus/ffi/          Trusted bzlib.h types and allocator callback specifications
 #   verus/libc/         C standard library & POSIX specifications (spec, io)
 #   verus/bzip2/        Verified bzip2 crates mirroring bzip2/ C sources (--no-cheating)
 set -euo pipefail
@@ -17,7 +18,10 @@ run_step() {
   local label="$1"; shift
   printf "%-24s " "[$label]"
   local out
-  out=$("$@" 2>&1)
+  if ! out=$("$@" 2>&1); then
+    printf '%s\n' "$out" >&2
+    return 1
+  fi
   local summary
   summary=$(echo "$out" | grep 'verification results::' | tail -n 1 || true)
   echo "${summary:-ok}"
@@ -45,6 +49,14 @@ run_step "libc/io" \
     --extern verus_common=$B/common/libverus_common.rlib \
     --export=$B/tcb/libc_io.vir --compile -C opt-level=2 \
     -o $B/tcb/liblibc_io.rlib
+
+run_step "ffi/bzlib" \
+  $V verus/ffi/bzlib.rs --crate-type=lib --crate-name=bzlib_sys \
+    --triggers-mode silent -L dependency=$B/tcb \
+    --import libc_spec=$B/tcb/libc_spec.vir \
+    --extern libc_spec=$B/tcb/liblibc_spec.rlib \
+    --export=$B/tcb/bzlib_sys.vir --compile -C opt-level=2 \
+    -o $B/tcb/libbzlib_sys.rlib
 
 # 3. Core libbz2 crates (all --no-cheating)
 run_step "bzip2/huffman" \
@@ -84,8 +96,10 @@ run_step "bzip2/decompress" \
     -L dependency=$B/common -L dependency=$B/tcb \
     --import verus_common=$B/common/verus_common.vir \
     --import libc_spec=$B/tcb/libc_spec.vir \
+    --import bzlib_sys=$B/tcb/bzlib_sys.vir \
     --extern verus_common=$B/common/libverus_common.rlib \
     --extern libc_spec=$B/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=$B/tcb/libbzlib_sys.rlib \
     --export=$B/dec/verus_decompress.vir --compile -C opt-level=2 \
     -o $B/dec/libverus_decompress.rlib
 
@@ -96,9 +110,11 @@ run_step "bzip2/bzlib/comp" \
     -L dependency=$B/blocksort -L dependency=$B/compress \
     --import verus_common=$B/common/verus_common.vir \
     --import libc_spec=$B/tcb/libc_spec.vir \
+    --import bzlib_sys=$B/tcb/bzlib_sys.vir \
     --import verus_compress=$B/compress/verus_compress.vir \
     --extern verus_common=$B/common/libverus_common.rlib \
     --extern libc_spec=$B/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=$B/tcb/libbzlib_sys.rlib \
     --extern verus_compress=$B/compress/libverus_compress.rlib \
     --export=$B/bzlib_comp/verus_bzlib_comp.vir --compile -C opt-level=2 \
     -o $B/bzlib_comp/libverus_bzlib_comp.rlib
@@ -109,9 +125,11 @@ run_step "bzip2/bzlib/decomp" \
     -L dependency=$B/common -L dependency=$B/tcb -L dependency=$B/dec \
     --import verus_common=$B/common/verus_common.vir \
     --import libc_spec=$B/tcb/libc_spec.vir \
+    --import bzlib_sys=$B/tcb/bzlib_sys.vir \
     --import verus_decompress=$B/dec/verus_decompress.vir \
     --extern verus_common=$B/common/libverus_common.rlib \
     --extern libc_spec=$B/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=$B/tcb/libbzlib_sys.rlib \
     --extern verus_decompress=$B/dec/libverus_decompress.rlib \
     --export=$B/bzlib_decomp/verus_bzlib_decomp.vir --compile -C opt-level=2 \
     -o $B/bzlib_decomp/libverus_bzlib_decomp.rlib
@@ -124,6 +142,7 @@ run_step "bzip2/bzlib/file" \
     -L dependency=$B/bzlib_comp -L dependency=$B/bzlib_decomp \
     --import verus_common=$B/common/verus_common.vir \
     --import libc_spec=$B/tcb/libc_spec.vir \
+    --import bzlib_sys=$B/tcb/bzlib_sys.vir \
     --import libc_io=$B/tcb/libc_io.vir \
     --import verus_compress=$B/compress/verus_compress.vir \
     --import verus_decompress=$B/dec/verus_decompress.vir \
@@ -131,6 +150,7 @@ run_step "bzip2/bzlib/file" \
     --import verus_bzlib_decomp=$B/bzlib_decomp/verus_bzlib_decomp.vir \
     --extern verus_common=$B/common/libverus_common.rlib \
     --extern libc_spec=$B/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=$B/tcb/libbzlib_sys.rlib \
     --extern libc_io=$B/tcb/liblibc_io.rlib \
     --extern verus_decompress=$B/dec/libverus_decompress.rlib \
     --extern verus_bzlib_comp=$B/bzlib_comp/libverus_bzlib_comp.rlib \
@@ -160,6 +180,7 @@ run_step "bzip2/cli/io" \
     -L dependency=$B/bzlib_comp -L dependency=$B/bzlib_decomp -L dependency=$B/bzlib_file \
     --import verus_common=$B/common/verus_common.vir \
     --import libc_spec=$B/tcb/libc_spec.vir \
+    --import bzlib_sys=$B/tcb/bzlib_sys.vir \
     --import libc_io=$B/tcb/libc_io.vir \
     --import verus_compress=$B/compress/verus_compress.vir \
     --import verus_decompress=$B/dec/verus_decompress.vir \
@@ -168,6 +189,7 @@ run_step "bzip2/cli/io" \
     --import verus_bzlib_file=$B/bzlib_file/verus_bzlib_file.vir \
     --extern verus_common=$B/common/libverus_common.rlib \
     --extern libc_spec=$B/tcb/liblibc_spec.rlib \
+    --extern bzlib_sys=$B/tcb/libbzlib_sys.rlib \
     --extern libc_io=$B/tcb/liblibc_io.rlib \
     --extern verus_bzlib_file=$B/bzlib_file/libverus_bzlib_file.rlib \
     --export=$B/cli_io/verus_cli_io.vir --compile -C opt-level=2 \
@@ -204,4 +226,4 @@ run_step "bzip2/bzip2recover" \
     --extern libc_io=$B/tcb/liblibc_io.rlib \
     --compile -C opt-level=2 -o $B/e2e/bzip2recover_verus
 
-echo "All crates verified (--no-cheating) and built -> $B/e2e/{bzip2_verus,bzip2recover_verus}"
+echo "Verified common and bzip2 crates (--no-cheating) and built -> $B/e2e/{bzip2_verus,bzip2recover_verus}"
