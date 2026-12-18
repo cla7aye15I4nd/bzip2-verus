@@ -12,7 +12,7 @@ V=${VERUS:-/home/moe/OwnSpec/build/tmp/verus/dl/verus-x86-linux/verus}
 mkdir -p "$B"
 
 # 1. Verify + export .vir and .rlib with --no-cheating
-$V verus/bzlib_decomp/lib.rs --crate-type=lib --crate-name=verus_bzlib_decomp \
+$V verus/bzip2/bzlib/decomp/lib.rs --crate-type=lib --crate-name=verus_bzlib_decomp \
   --import libc_spec=build/tcb/libc_spec.vir \
   --import verus_decompress=build/dec/verus_decompress.vir \
   -L dependency=build/tcb -L dependency=build/dec \
@@ -23,7 +23,7 @@ $V verus/bzlib_decomp/lib.rs --crate-type=lib --crate-name=verus_bzlib_decomp \
   --compile -o "$B/libverus_bzlib_decomp.rlib"
 
 # 2. Build staticlib for C linking
-$V verus/bzlib_decomp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_decomp \
+$V verus/bzip2/bzlib/decomp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_decomp \
   --import libc_spec=build/tcb/libc_spec.vir \
   --import verus_decompress=build/dec/verus_decompress.vir \
   -L dependency=build/tcb -L dependency=build/dec \

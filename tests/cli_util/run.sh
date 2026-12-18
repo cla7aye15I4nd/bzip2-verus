@@ -1,6 +1,6 @@
 #!/bin/bash
 # Differential test of bzip2.c pure utility, arithmetic, filename, suffix,
-# linked-list, and CLI flag-parsing functions against verus/cli_util/.
+# linked-list, and CLI flag-parsing functions against verus/bzip2/cli/util/.
 # Run from the repository root; all build artifacts go to build/cli_util/.
 set -e
 cd "$(dirname "$0")/../.."
@@ -15,7 +15,7 @@ mkdir -p $B $TMPDIR
 case "$1" in
 build)
   # 1. Verify & export verus_cli_util (rlib + vir) with --no-cheating
-  $VERUS verus/cli_util/lib.rs --crate-type=lib --crate-name=verus_cli_util \
+  $VERUS verus/bzip2/cli/util/lib.rs --crate-type=lib --crate-name=verus_cli_util \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import libc_io=build/tcb/libc_io.vir \
     -L dependency=build/tcb \
@@ -25,7 +25,7 @@ build)
     -C opt-level=2 -o $B/libverus_cli_util.rlib
 
   # 2. Compile staticlibs (opt + dbg) for C linking
-  $VERUS verus/cli_util/lib.rs --crate-type=staticlib --crate-name=verus_cli_util \
+  $VERUS verus/bzip2/cli/util/lib.rs --crate-type=staticlib --crate-name=verus_cli_util \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import libc_io=build/tcb/libc_io.vir \
     -L dependency=build/tcb \
@@ -33,7 +33,7 @@ build)
     --extern libc_io=build/tcb/liblibc_io.rlib \
     --no-cheating --compile -C opt-level=2 -o $B/libverus_cli_util.a
 
-  $VERUS verus/cli_util/lib.rs --crate-type=staticlib --crate-name=verus_cli_util \
+  $VERUS verus/bzip2/cli/util/lib.rs --crate-type=staticlib --crate-name=verus_cli_util \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import libc_io=build/tcb/libc_io.vir \
     -L dependency=build/tcb \

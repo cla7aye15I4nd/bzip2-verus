@@ -3,5 +3,5 @@
 #![allow(unused_assignments, unused_imports, dead_code, unused_unsafe)]
 
 pub mod bzlib;
-pub mod crctable;
-pub mod entry;
+pub use verus_common::crctable;
+pub mod ffi;

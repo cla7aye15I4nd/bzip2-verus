@@ -17,7 +17,7 @@ build)
   rm -rf $S; mkdir -p $S
   git -C bzip2 archive HEAD | tar -x -C $S
   for p in patches/*.patch; do patch -s -d $S -p1 < "$p"; done
-  $V verus/decompress/lib.rs --crate-type=staticlib --crate-name=bzdec \
+  $V verus/bzip2/decompress/lib.rs --crate-type=staticlib --crate-name=bzdec \
     --import libc_spec=build/tcb/libc_spec.vir -L dependency=build/tcb \
     --extern libc_spec=build/tcb/liblibc_spec.rlib --no-cheating --compile \
     -C opt-level=2 -o $B/out/libbzdec.a

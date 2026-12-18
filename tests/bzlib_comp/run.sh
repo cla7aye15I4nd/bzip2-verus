@@ -1,6 +1,6 @@
 #!/bin/bash
 # Differential test of BZ2_bzCompressInit / BZ2_bzCompress / BZ2_bzCompressEnd
-# against their Verus translations in verus/bzlib_comp/.
+# against their Verus translations in verus/bzip2/bzlib/comp/.
 # Run from the repository root; all build artifacts go to build/bzlib_comp/.
 set -e
 cd "$(dirname "$0")/../.."
@@ -22,7 +22,7 @@ build)
     -C debug-assertions=on -o $B/libcomp_cb_dep_dbg.rlib
 
   # 2. Verify & export verus_bzlib_comp (rlib + vir) with --no-cheating
-  $VERUS verus/bzlib_comp/lib.rs --crate-type=lib --crate-name=verus_bzlib_comp \
+  $VERUS verus/bzip2/bzlib/comp/lib.rs --crate-type=lib --crate-name=verus_bzlib_comp \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import comp_cb_dep=$B/comp_cb_dep.vir \
     -L dependency=build/tcb -L dependency=$B \
@@ -32,7 +32,7 @@ build)
     -C opt-level=2 -o $B/libverus_bzlib_comp.rlib
 
   # 3. Compile staticlibs (opt + dbg) for C linking
-  $VERUS verus/bzlib_comp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_comp \
+  $VERUS verus/bzip2/bzlib/comp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_comp \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import comp_cb_dep=$B/comp_cb_dep.vir \
     -L dependency=build/tcb -L dependency=$B \
@@ -40,7 +40,7 @@ build)
     --extern comp_cb_dep=$B/libcomp_cb_dep.rlib \
     --no-cheating --compile -C opt-level=2 -o $B/libverus_bzlib_comp.a
 
-  $VERUS verus/bzlib_comp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_comp \
+  $VERUS verus/bzip2/bzlib/comp/lib.rs --crate-type=staticlib --crate-name=verus_bzlib_comp \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import comp_cb_dep=$B/comp_cb_dep_dbg.vir \
     -L dependency=build/tcb -L dependency=$B \

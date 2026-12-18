@@ -7,6 +7,7 @@ cd "$(dirname "$0")/../.."
 S=build/src
 B=build/e2e
 TMP=$B/tmp
+rm -rf "$TMP"
 mkdir -p "$B" "$TMP"
 
 CF="-std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -I$S"

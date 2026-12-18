@@ -4,7 +4,7 @@
 
 pub use verus_common::arr;
 pub use verus_common::estate;
-pub mod crctable;
+pub use verus_common::crctable;
 pub mod spec;
 pub mod stream;
 

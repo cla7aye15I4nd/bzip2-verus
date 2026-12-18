@@ -1,5 +1,5 @@
 #!/bin/bash
-# Differential test of verus/cli_io against C bzip2 (build/src/bzip2.c).
+# Differential test of verus/bzip2/cli/io against C bzip2 (build/src/bzip2.c).
 # Run from the repository root; all build artifacts go to build/cli_io/.
 set -e
 cd "$(dirname "$0")/../.."
@@ -28,7 +28,7 @@ build)
     -C debug-assertions=on -o $B/libbzfile_dep_dbg.rlib
 
   # 2. Verify & export verus_cli_io (rlib + vir) with --no-cheating
-  $VERUS verus/cli_io/lib.rs --crate-type=lib --crate-name=verus_cli_io \
+  $VERUS verus/bzip2/cli/io/lib.rs --crate-type=lib --crate-name=verus_cli_io \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import libc_io=build/tcb/libc_io.vir \
     --import bzfile_dep=$B/bzfile_dep.vir \
@@ -40,7 +40,7 @@ build)
     -C opt-level=2 -o $B/libverus_cli_io.rlib
 
   # 3. Compile staticlibs (opt + dbg) for C linking
-  $VERUS verus/cli_io/lib.rs --crate-type=staticlib --crate-name=verus_cli_io \
+  $VERUS verus/bzip2/cli/io/lib.rs --crate-type=staticlib --crate-name=verus_cli_io \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import libc_io=build/tcb/libc_io.vir \
     --import bzfile_dep=$B/bzfile_dep.vir \
@@ -50,7 +50,7 @@ build)
     --extern bzfile_dep=$B/libbzfile_dep.rlib \
     --no-cheating --compile -C opt-level=2 -o $B/libverus_cli_io.a
 
-  $VERUS verus/cli_io/lib.rs --crate-type=staticlib --crate-name=verus_cli_io \
+  $VERUS verus/bzip2/cli/io/lib.rs --crate-type=staticlib --crate-name=verus_cli_io \
     --import libc_spec=build/tcb/libc_spec.vir \
     --import libc_io=build/tcb/libc_io.vir \
     --import bzfile_dep=$B/bzfile_dep_dbg.vir \

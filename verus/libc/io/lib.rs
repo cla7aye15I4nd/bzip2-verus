@@ -44,6 +44,7 @@ unsafe extern "C" {
     fn fread(ptr: *mut c_void, size: usize, nmemb: usize, stream: *mut CFile) -> usize;
     fn fwrite(ptr: *const c_void, size: usize, nmemb: usize, stream: *mut CFile) -> usize;
     fn fgetc(stream: *mut CFile) -> i32;
+    fn fputc(c: i32, stream: *mut CFile) -> i32;
     fn ungetc(c: i32, stream: *mut CFile) -> i32;
     fn ferror(stream: *mut CFile) -> i32;
     fn fflush(stream: *mut CFile) -> i32;
@@ -247,6 +248,16 @@ pub fn c_fgetc(f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
         r == -1 || (0 <= r <= 255),
 {
     unsafe { fgetc(f) }
+}
+
+#[verifier::external_body]
+pub fn c_fputc(c: i32, f: *mut CFile, Tracked(fp): Tracked<&FilePerm>) -> (r: i32)
+    requires
+        f@.addr != 0,
+        fp.ptr == f,
+        0 <= c <= 255,
+{
+    unsafe { fputc(c, f) }
 }
 
 #[verifier::external_body]

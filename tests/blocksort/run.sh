@@ -1,6 +1,6 @@
 #!/bin/bash
 # Differential test of mainSort (blocksort.c) against its Verus translation
-# (verus/blocksort). Run from the repository root; everything goes to
+# (verus/bzip2/blocksort). Run from the repository root; everything goes to
 # build/blocksort/.
 #   tests/blocksort/run.sh build   patched source, the Verus staticlib (verified
 #                                  with --no-cheating, then compiled), harnesses
@@ -13,7 +13,7 @@ VERUS=${VERUS:-/home/moe/OwnSpec/build/tmp/verus/dl/verus-x86-linux/verus}
 CF="-std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -I$S"
 LIB="$S/compress.c $S/huffman.c $S/crctable.c $S/randtable.c $S/bzlib.c $S/decompress.c"
 SAN="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
-VFLAGS="verus/blocksort/lib.rs --crate-type=staticlib --crate-name=verus_blocksort --no-cheating --compile"
+VFLAGS="verus/bzip2/blocksort/lib.rs --crate-type=staticlib --crate-name=verus_blocksort --no-cheating --compile"
 export TMPDIR=$PWD/build/blocksort/tmp
 mkdir -p $B $TMPDIR
 

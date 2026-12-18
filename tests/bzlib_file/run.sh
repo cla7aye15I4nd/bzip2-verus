@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verify verus/bzlib_file with --no-cheating and run differential tests
+# Verify verus/bzip2/bzlib/file with --no-cheating and run differential tests
 # against C bzlib.c on tests/corpus/c/* and tests/corpus/d/* under both
 # gcc -O2 and clang-21 ASan+UBSan -DBZ_DEBUG.
 set -e
@@ -29,7 +29,7 @@ $V "$B/stream_bridge.rs" \
   --compile -C opt-level=2 -o "$B/libstream_bridge.rlib"
 
 # 2. Verify & export verus_bzlib_file (rlib + vir) with --no-cheating
-$V verus/bzlib_file/lib.rs \
+$V verus/bzip2/bzlib/file/lib.rs \
   --crate-type=lib --crate-name=verus_bzlib_file \
   --import libc_spec=build/tcb/libc_spec.vir \
   --import libc_io=build/tcb/libc_io.vir \
@@ -45,7 +45,7 @@ $V verus/bzlib_file/lib.rs \
   --compile -C opt-level=2 -o "$B/libverus_bzlib_file.rlib"
 
 # 3. Compile staticlib for C linking
-$V verus/bzlib_file/lib.rs \
+$V verus/bzip2/bzlib/file/lib.rs \
   --crate-type=staticlib --crate-name=verus_bzlib_file \
   --import libc_spec=build/tcb/libc_spec.vir \
   --import libc_io=build/tcb/libc_io.vir \

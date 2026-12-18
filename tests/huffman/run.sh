@@ -19,7 +19,7 @@ VERUS=${VERUS:-/home/moe/OwnSpec/build/tmp/verus/dl/verus-x86-linux/verus}
 CF="-std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -I$S"
 LIB="$S/blocksort.c $S/compress.c $S/crctable.c $S/randtable.c $S/bzlib.c $S/decompress.c"
 SAN="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
-VFLAGS="verus/huffman/lib.rs --crate-type=staticlib --crate-name=verus_huffman --no-cheating --compile"
+VFLAGS="verus/bzip2/huffman/lib.rs --crate-type=staticlib --crate-name=verus_huffman --no-cheating --compile"
 GEN_N=${GEN_N:-200000} FIX_N=${FIX_N:-2000}
 export TMPDIR=$PWD/build/huffman/tmp
 mkdir -p $B $TMPDIR

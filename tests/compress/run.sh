@@ -15,7 +15,7 @@ VERUS=${VERUS:-/home/moe/OwnSpec/build/tmp/verus/dl/verus-x86-linux/verus}
 CF="-std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -I$S"
 LIB="$S/blocksort.c $S/huffman.c $S/crctable.c $S/randtable.c $S/bzlib.c $S/decompress.c"
 SAN="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
-VFLAGS="verus/compress/lib.rs --crate-type=staticlib --crate-name=verus_compress --import compress_deps=$B/compress_deps.vir --no-cheating --compile"
+VFLAGS="verus/bzip2/compress/lib.rs --crate-type=staticlib --crate-name=verus_compress --import compress_deps=$B/compress_deps.vir --no-cheating --compile"
 export TMPDIR=$PWD/build/tmp
 mkdir -p $B $TMPDIR
 
@@ -31,7 +31,7 @@ build)
     -C debug-assertions=on -o $B/libcompress_deps_dbg.rlib
   $VERUS $VFLAGS --extern compress_deps=$B/libcompress_deps.rlib \
     -C opt-level=2 -o $B/libverus_compress.a
-  $VERUS verus/compress/lib.rs --crate-type=staticlib --crate-name=verus_compress \
+  $VERUS verus/bzip2/compress/lib.rs --crate-type=staticlib --crate-name=verus_compress \
     --import compress_deps=$B/compress_deps_dbg.vir \
     --extern compress_deps=$B/libcompress_deps_dbg.rlib --no-cheating --compile \
     -C opt-level=1 -C overflow-checks=on -C debug-assertions=on \

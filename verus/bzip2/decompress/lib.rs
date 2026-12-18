@@ -6,7 +6,7 @@
 
 pub use verus_common::arr;
 pub mod decompress;
-pub mod entry;
+pub mod ffi;
 pub mod huffman;
 pub mod lemmas;
 pub mod types;
