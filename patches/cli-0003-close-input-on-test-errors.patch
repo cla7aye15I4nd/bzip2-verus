@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Zheng Yu <dataisland@outlook.com>
+Date: Tue, 15 Dec 2026 14:53:29 -0800
+Subject: [PATCH 3/3] bzip2: close test inputs on corrupt or truncated streams
+
+BZ2_bzReadClose releases the decoder but leaves its input FILE open.
+In test mode a data error or premature EOF returns to the file loop.
+Each such file uses another descriptor, eventually preventing the
+remaining files from being tested. Close the input on both paths,
+keeping stdin as on the bad magic path.
+
+Reproduce after CLI patch 0002 at f5dfc96063fe:
+
+  clang-21 -std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DNDEBUG \
+    -g -O1 -fsanitize=address bzip2.c blocksort.c huffman.c crctable.c \
+    randtable.c compress.c decompress.c bzlib.c -o checkfd
+  bzip2 -c </dev/null > empty.bz2
+  cat empty.bz2 empty.bz2 > two.bz2
+  head -c 5 empty.bz2 > truncated.bz2
+  printf BZh90 > corrupt.bz2
+  (ulimit -n 8; ASAN_OPTIONS=detect_leaks=0 ./checkfd -tv truncated.bz2 \
+     corrupt.bz2 truncated.bz2 corrupt.bz2 truncated.bz2 two.bz2)
+
+The ASan build prints:
+
+  checkfd: Can't open input two.bz2: Too many open files.
+
+ASan does not diagnose descriptor leaks. The test checks that the
+last file can be opened under the descriptor limit.
+---
+ bzip2.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/bzip2.c b/bzip2.c
+index e63da69..9e65442 100644
+--- a/bzip2.c
++++ b/bzip2.c
+@@ -617,12 +617,14 @@ Bool testStream ( FILE *zStream )
+       case BZ_DATA_ERROR:
+          fprintf ( stderr,
+                    "data integrity (CRC) error in data\n" );
++         if (zStream != stdin) fclose(zStream);
+          return False;
+       case BZ_MEM_ERROR:
+          outOfMemory();
+       case BZ_UNEXPECTED_EOF:
+          fprintf ( stderr,
+                    "file ends unexpectedly\n" );
++         if (zStream != stdin) fclose(zStream);
+          return False;
+       case BZ_DATA_ERROR_MAGIC:
+          if (zStream != stdin) fclose(zStream);

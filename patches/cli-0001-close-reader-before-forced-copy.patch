@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Zheng Yu <dataisland@outlook.com>
+Date: Mon, 14 Dec 2026 23:24:12 -0800
+Subject: [PATCH 1/3] bzip2: close the stream before copying a file that is not
+ bzip2
+
+uncompressStream() opens a BZFILE with BZ2_bzReadOpen() for each stream
+of its input. When BZ2_bzRead() finds that the data is not bzip2
+(BZ_DATA_ERROR_MAGIC) and -f is given, it jumps to trycat, which copies
+the input to the output as it is and returns through closeok. That path
+never calls BZ2_bzReadClose(), so the BZFILE (5,104 bytes) and the
+decompressor's DState (64,144 bytes) it holds stay allocated after the
+only pointer to them, the local bzf, is gone: a memory leak, one pair of
+blocks for each such file of the command line. The error path, without
+-f, closes the stream.
+
+Close the stream before copying.
+
+Reproduce in a bzip2 checkout at f5dfc96063fe (master):
+
+  clang-21 -g -fsanitize=address -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 \
+    blocksort.c huffman.c crctable.c randtable.c compress.c \
+    decompress.c bzlib.c bzip2.c -o bzip2
+  printf 'hello\n' > hello.txt
+  ./bzip2 -d -c -f hello.txt > /dev/null
+
+LeakSanitizer reports (abridged):
+
+  ERROR: LeakSanitizer: detected memory leaks
+  Indirect leak of 64144 byte(s) in 1 object(s) allocated from:
+      #1 in default_bzalloc bzlib.c:104:14
+      #2 in BZ2_bzDecompressInit bzlib.c:508:8
+      #3 in BZ2_bzReadOpen bzlib.c:1133:10
+      #4 in uncompressStream bzip2.c:456:13
+      #5 in uncompress bzip2.c:1482:20
+      #6 in main bzip2.c:1998:13
+  Indirect leak of 5104 byte(s) in 1 object(s) allocated from:
+      #1 in BZ2_bzReadOpen bzlib.c:1113:10
+      #2 in uncompressStream bzip2.c:456:13
+  SUMMARY: AddressSanitizer: 69248 byte(s) leaked in 2 allocation(s).
+
+With this patch the copy test passes under LeakSanitizer.
+---
+ bzip2.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/bzip2.c b/bzip2.c
+index 0c4445c..743da4a 100644
+--- a/bzip2.c
++++ b/bzip2.c
+@@ -505,6 +505,7 @@ Bool uncompressStream ( FILE *zStream, FILE *stream )
+ 
+    trycat: 
+    if (forceOverwrite) {
++      BZ2_bzReadClose ( &bzerr_dummy, bzf );
+       rewind(zStream);
+       while (True) {
+       	 if (myfeof(zStream)) break;

@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Zheng Yu <dataisland@outlook.com>
+Date: Tue, 15 Dec 2026 14:53:29 -0800
+Subject: [PATCH 2/3] bzip2: check stat before reading the input mode
+
+An input can disappear between fileExists and stat. On failure stat
+can leave statBuf untouched, as musl does. Reading st_mode then
+branches on an uninitialized stack value. Report the failure and skip
+this file before creating or removing any output.
+
+Reproduce after CLI patch 0001 at f5dfc96063fe. Keep the input
+readable and force just stat to fail, as if the name went away.
+
+  cat > fail.c <<'END'
+  #include <sys/stat.h>
+  #include <errno.h>
+  int __wrap_stat64(const char *path, struct stat64 *st) { errno = ENOENT; return -1; }
+  END
+  clang-21 -std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DNDEBUG \
+    -g -O1 -fsanitize=memory -fno-omit-frame-pointer \
+    -fsanitize-memory-track-origins=2 -Wl,--wrap=stat64 fail.c bzip2.c \
+    blocksort.c huffman.c crctable.c randtable.c compress.c \
+    decompress.c bzlib.c -o fail
+  printf 'sample data\n' > sample
+  for opt in -c -dc -t; do ./fail "$opt" sample >/dev/null; done
+
+MemorySanitizer reports (paths shortened, one run per option):
+
+  WARNING: MemorySanitizer: use-of-uninitialized-value
+    #0 in compress bzip2.c:1197:12
+    #0 in uncompress bzip2.c:1376:12
+    #0 in testf bzip2.c:1556:12
+  Uninitialized value was created by an allocation of 'statBuf' in the stack frame
+---
+ bzip2.c | 21 ++++++++++++++++++---
+ 1 file changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/bzip2.c b/bzip2.c
+index 743da4a..e63da69 100644
+--- a/bzip2.c
++++ b/bzip2.c
+@@ -1193,7 +1193,12 @@ void compress ( Char *name )
+       }
+    }
+    if ( srcMode == SM_F2F || srcMode == SM_F2O ) {
+-      MY_STAT(inName, &statBuf);
++      if ( MY_STAT(inName, &statBuf) != 0 ) {
++         fprintf ( stderr, "%s: Can't stat input file %s: %s.\n",
++                   progName, inName, strerror(errno) );
++         setExit(1);
++         return;
++      }
+       if ( MY_S_ISDIR(statBuf.st_mode) ) {
+          fprintf( stderr,
+                   "%s: Input file %s is a directory.\n",
+@@ -1372,7 +1377,12 @@ void uncompress ( Char *name )
+       return;
+    }
+    if ( srcMode == SM_F2F || srcMode == SM_F2O ) {
+-      MY_STAT(inName, &statBuf);
++      if ( MY_STAT(inName, &statBuf) != 0 ) {
++         fprintf ( stderr, "%s: Can't stat input file %s: %s.\n",
++                   progName, inName, strerror(errno) );
++         setExit(1);
++         return;
++      }
+       if ( MY_S_ISDIR(statBuf.st_mode) ) {
+          fprintf( stderr,
+                   "%s: Input file %s is a directory.\n",
+@@ -1552,7 +1562,12 @@ void testf ( Char *name )
+       return;
+    }
+    if ( srcMode != SM_I2O ) {
+-      MY_STAT(inName, &statBuf);
++      if ( MY_STAT(inName, &statBuf) != 0 ) {
++         fprintf ( stderr, "%s: Can't stat input file %s: %s.\n",
++                   progName, inName, strerror(errno) );
++         setExit(1);
++         return;
++      }
+       if ( MY_S_ISDIR(statBuf.st_mode) ) {
+          fprintf( stderr,
+                   "%s: Input file %s is a directory.\n",

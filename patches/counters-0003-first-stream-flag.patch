@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Zheng Yu <dataisland@outlook.com>
+Date: Tue, 15 Dec 2026 14:53:29 -0800
+Subject: [PATCH 3/3] bzip2: track only whether the input stream is the first
+
+A file can hold arbitrarily many concatenated streams. uncompressStream
+and testStream each increment a signed Int32 on opening each stream.
+Even empty streams count. With 2^31 of them, the last increment
+overflows. The block counters are per stream.
+
+Use a flag, cleared when advancing to another stream. A bad header
+on the first stream is still an error and later garbage a warning.
+
+Reproduce after counter patches 0001 and 0002 on f5dfc96063fe. Start
+the counters at INT_MAX - 1 and process two valid streams.
+
+  sed 's/streamNo = 0;/streamNo = 2147483646;/' bzip2.c > count.c
+  clang-21 -std=c89 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DNDEBUG \
+    -g -O1 -fsanitize=undefined -fno-sanitize-recover=all count.c \
+    blocksort.c huffman.c crctable.c randtable.c compress.c \
+    decompress.c bzlib.c -o count
+  bzip2 -c </dev/null > empty.bz2
+  cat empty.bz2 empty.bz2 > two.bz2
+  ./count -dc two.bz2 >/dev/null
+  ./count -t two.bz2
+
+UndefinedBehaviorSanitizer reports:
+
+  count.c:461:15: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'Int32' (aka 'int')
+  count.c:579:15: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'Int32' (aka 'int')
+---
+ bzip2.c | 16 ++++++++--------
+ 1 file changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/bzip2.c b/bzip2.c
+index 9e65442..7738486 100644
+--- a/bzip2.c
++++ b/bzip2.c
+@@ -435,7 +435,8 @@ static
+ Bool uncompressStream ( FILE *zStream, FILE *stream )
+ {
+    BZFILE* bzf = NULL;
+-   Int32   bzerr, bzerr_dummy, ret, nread, streamNo, i;
++   Int32   bzerr, bzerr_dummy, ret, nread, i;
++   Bool    firstStream = True;
+    UChar   obuf[5000];
+    UChar   unused[BZ_MAX_UNUSED];
+    Int32   nUnused;
+@@ -443,7 +444,6 @@ Bool uncompressStream ( FILE *zStream, FILE *stream )
+    UChar*  unusedTmp;
+ 
+    nUnused = 0;
+-   streamNo = 0;
+ 
+    SET_BINARY_MODE(stream);
+    SET_BINARY_MODE(zStream);
+@@ -458,7 +458,6 @@ Bool uncompressStream ( FILE *zStream, FILE *stream )
+                (int)smallMode, unused, nUnused
+             );
+       if (bzf == NULL || bzerr != BZ_OK) goto errhandler;
+-      streamNo++;
+ 
+       while (bzerr == BZ_OK) {
+          nread = BZ2_bzRead ( &bzerr, bzf, obuf, 5000 );
+@@ -479,6 +478,7 @@ Bool uncompressStream ( FILE *zStream, FILE *stream )
+       if (bzerr != BZ_OK) panic ( "decompress:bzReadGetUnused" );
+ 
+       if (nUnused == 0 && myfeof(zStream)) break;
++      firstStream = False;
+    }
+ 
+    closeok:
+@@ -534,7 +534,7 @@ Bool uncompressStream ( FILE *zStream, FILE *stream )
+       case BZ_DATA_ERROR_MAGIC:
+          if (zStream != stdin) fclose(zStream);
+          if (stream != stdout) fclose(stream);
+-         if (streamNo == 1) {
++         if (firstStream) {
+             return False;
+          } else {
+             if (noisy)
+@@ -557,7 +557,8 @@ static
+ Bool testStream ( FILE *zStream )
+ {
+    BZFILE* bzf = NULL;
+-   Int32   bzerr, bzerr_dummy, ret, streamNo, i;
++   Int32   bzerr, bzerr_dummy, ret, i;
++   Bool    firstStream = True;
+    UChar   obuf[5000];
+    UChar   unused[BZ_MAX_UNUSED];
+    Int32   nUnused;
+@@ -565,7 +566,6 @@ Bool testStream ( FILE *zStream )
+    UChar*  unusedTmp;
+ 
+    nUnused = 0;
+-   streamNo = 0;
+ 
+    SET_BINARY_MODE(zStream);
+    if (ferror(zStream)) goto errhandler_io;
+@@ -577,7 +577,6 @@ Bool testStream ( FILE *zStream )
+                (int)smallMode, unused, nUnused
+             );
+       if (bzf == NULL || bzerr != BZ_OK) goto errhandler;
+-      streamNo++;
+ 
+       while (bzerr == BZ_OK) {
+          BZ2_bzRead ( &bzerr, bzf, obuf, 5000 );
+@@ -594,6 +593,7 @@ Bool testStream ( FILE *zStream )
+       BZ2_bzReadClose ( &bzerr, bzf );
+       if (bzerr != BZ_OK) panic ( "test:bzReadGetUnused" );
+       if (nUnused == 0 && myfeof(zStream)) break;
++      firstStream = False;
+ 
+    }
+ 
+@@ -628,7 +628,7 @@ Bool testStream ( FILE *zStream )
+          return False;
+       case BZ_DATA_ERROR_MAGIC:
+          if (zStream != stdin) fclose(zStream);
+-         if (streamNo == 1) {
++         if (firstStream) {
+           fprintf ( stderr, 
+                     "bad magic number (file not created by bzip2)\n" );
+             return False;
